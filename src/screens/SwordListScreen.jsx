@@ -10,7 +10,7 @@ import {
   CompactBar, ConfirmSheet, EnsoInk, HiltPicker, NameEditor, PrivacyLabel, PrivacyPicker, RadarChart, SkillInfo, StatsList, SwordStand,
 } from '../components/SwordForgeParts.jsx';
 import {
-  STAT_LABELS, baseStatsOf, bonusOf, hiltOf, totalsOf, useAnimatedValues, useCompactLevel, usePortrait, useStageScale,
+  STAT_LABELS, baseStatsOf, bonusOf, compactWrapClass, hiltOf, totalsOf, useAnimatedValues, useCompactLevel, usePortrait, useStageScale,
 } from '../components/swordForge.js';
 import { privacyOf } from '../swordPrivacy.js';
 import './SwordListScreen.css';
@@ -20,8 +20,8 @@ const NAME_MAX = 15;
 const OVERLAY_SCALE = 0.8;
 // これより動いたらドラッグ（並べ替え）、それ未満なら押しただけ
 const DRAG_THRESHOLD = 8;
-// 縦長：これらが帯の後ろへ隠れた順に、上端の小さな情報の帯へ出す
-const COMPACT_PARTS = ['.armory__name-row', '.armory__stats', '.armory__skill'];
+// 縦長：これらが帯の後ろへ隠れた順に、スクロールの上端の小さな情報の帯へ出す（名前はスクロールの外なので入れない）
+const COMPACT_PARTS = ['.armory__stats', '.armory__skill'];
 const slotX = i => `${((i * 2 + 1) / 6 * 100).toFixed(3)}%`;
 // 指を離した所が、3つに分けた刀掛けのどこに当たるか
 const dropIndexOf = (from, dx, width, count) =>
@@ -65,7 +65,7 @@ export default function SwordListScreen({
   const [nameEditing, setNameEditing] = useState(false);
   // 装備したときだけ「装備中」の札を押印のように押す
   const [stampId, setStampId] = useState(null);
-  const [compactLevel, onScroll] = useCompactLevel(COMPACT_PARTS);
+  const [compactLevel, onScroll, scrolled] = useCompactLevel(COMPACT_PARTS);
   const rackRef = useRef(null);
   const moveRef = useRef(null);
   const suppressRef = useRef(false);
@@ -311,31 +311,40 @@ export default function SwordListScreen({
     </div>
   );
 
+  const nameRow = (
+    <div className={`armory__name-row ${nameEditing ? 'is-editing' : ''}`}>
+      <NameEditor
+        key={selected.id}
+        name={selected.name}
+        onSave={name => updateSword(selected.id, { name })}
+        maxLen={NAME_MAX}
+        fitMax={portrait ? 40 : 52}
+        fitLines={portrait ? 2 : 1}
+        overlay={!portrait && scale < OVERLAY_SCALE}
+        className="armory__name"
+        compact
+        iconOnly={portrait}
+        onEditingChange={setNameEditing}
+      />
+    </div>
+  );
+  const statsAndSkill = (
+    <>
+      <div className="armory__stats">
+        <RadarChart base={base} shown={shown} totals={totals} />
+        <StatsList base={base} bonus={bonus} shown={shown} />
+      </div>
+      <SkillInfo hiltType={hiltType} className="armory__skill" />
+    </>
+  );
+  // 横長：装備の札・名前・ステータス・必殺技を1つの欄に
   const info = (
     <div className="armory__info">
-      {!portrait && figure}
+      {figure}
       <div className="armory__info-body">
         {equip}
-        <div className={`armory__name-row ${nameEditing ? 'is-editing' : ''}`}>
-          <NameEditor
-            key={selected.id}
-            name={selected.name}
-            onSave={name => updateSword(selected.id, { name })}
-            maxLen={NAME_MAX}
-            fitMax={portrait ? 40 : 52}
-            fitLines={portrait ? 2 : 1}
-            overlay={!portrait && scale < OVERLAY_SCALE}
-            className="armory__name"
-            compact
-            iconOnly={portrait}
-            onEditingChange={setNameEditing}
-          />
-        </div>
-        <div className="armory__stats">
-          <RadarChart base={base} shown={shown} totals={totals} />
-          <StatsList base={base} bonus={bonus} shown={shown} />
-        </div>
-        <SkillInfo hiltType={hiltType} className="armory__skill" />
+        {nameRow}
+        {statsAndSkill}
       </div>
     </div>
   );
@@ -371,17 +380,22 @@ export default function SwordListScreen({
         {figure}
         {header}
         {rack}
-        <div className={`forge-scroll-wrap ${compactLevel ? `is-compact-${compactLevel}` : ''}`}>
+        {/* 装備の札と名前（名前を変えるボタン）はスクロールの外に置き、下へ流しても大きいまま押せるように残す */}
+        <div className="armory__head">
+          {equip}
+          {nameRow}
+        </div>
+        <div className={compactWrapClass(compactLevel, scrolled)}>
           <div className="forge-scroll" onScroll={onScroll}>
-            {info}
+            <div className="armory__info">{statsAndSkill}</div>
             <div className="armory__settings">
               <span className="inkline forge-ground" aria-hidden="true" />
               {hiltSection}
               {privacySection}
             </div>
           </div>
-          {/* 下へスクロールして大きな情報の欄が流れたら、隠れた所から順に、上端の小さな情報の帯へ出す（名前・ステータスの数字・必殺技のアイコン） */}
-          <CompactBar name={selected.name} shown={shown} hiltType={hiltType} level={compactLevel} />
+          {/* 下へスクロールしてステータス・必殺技が流れたら、隠れた所から順に、スクロールの上端の小さな情報の帯へ出す */}
+          <CompactBar shown={shown} hiltType={hiltType} level={compactLevel} />
         </div>
         {/* 手入れのボタンは画面の下に固定して、いつも出しておく */}
         <div className="armory__care-bar forge-bottom-bar">{care(false)}</div>

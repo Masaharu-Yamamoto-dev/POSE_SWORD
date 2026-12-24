@@ -480,10 +480,17 @@
   --under-y: 0px;
 }
 
+/* 「錬成完了」と名前。スクロールの外にあり、下へ流しても動かない */
+.forge-done--port .forge-done__head {
+  position: relative;
+  z-index: 4;
+  flex-shrink: 0;
+}
+
 .forge-done--port .forge-done__info {
   position: relative;
   flex-shrink: 0;
-  padding-bottom: 6px;
+  padding: 4px 0 6px;
 }
 
 .forge-done--port .forge-done__title {
@@ -524,8 +531,8 @@
   position: relative;
   z-index: 2;
   box-sizing: border-box;
-  /* 一番下までスクロールしたとき、上の情報（必殺技まで）が帯の後ろへ入りきるだけの高さは取る（帯の高さ 68px ＋上の余白 18px より少し小さく） */
-  min-height: calc(100% - 80px);
+  /* 一番下までスクロールしたとき、上の情報（必殺技まで）が帯の後ろへ入りきるだけの高さは取る（帯の高さ 48px ＋上の余白 18px より少し小さく） */
+  min-height: calc(100% - 60px);
   margin-top: 18px;
   padding-top: 14px;
 }

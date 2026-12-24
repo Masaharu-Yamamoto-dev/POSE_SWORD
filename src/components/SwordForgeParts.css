@@ -265,15 +265,15 @@
   flex: 1;
   min-height: 0;
   margin: 0 -18px;
-  /* 上端に重ねる小さな情報の帯の高さ。元の表示が隠れた所から順に帯へ出すので、段階ごとに伸ばす
-     （段階と高さは swordForge.js の COMPACT_BAR_H と同じ） */
+  /* 上端に重ねる小さな情報の帯の高さ（段階と高さは swordForge.js の COMPACT_BAR_H と同じ） */
   --compact-h: 0px;
   transition: --compact-h 0.2s ease-out, --compact-k 0.2s;
 }
 
-.forge-scroll-wrap.is-compact-1 { --compact-h: 36px; --compact-k: 1; }
-.forge-scroll-wrap.is-compact-2,
-.forge-scroll-wrap.is-compact-3 { --compact-h: 68px; --compact-k: 1; }
+/* 少しでも流したら、帯が出る前から上端を短くぼかす（上に残した名前の下で、中身がすっと消える） */
+.forge-scroll-wrap.is-scrolled { --compact-k: 1; }
+.forge-scroll-wrap.is-compact-1,
+.forge-scroll-wrap.is-compact-2 { --compact-h: 48px; --compact-k: 1; }
 
 /* 帯の高さと、スクロールする中身の消し具合（0：消さない → 1：帯の後ろで消す）。なめらかに切り替えるため型を登録する */
 @property --compact-h {
@@ -314,7 +314,7 @@
   z-index: 3;
   box-sizing: border-box;
   height: var(--compact-h);
-  padding: 8px 74px 0 18px;
+  padding: 13px 68px 0 18px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s;
@@ -340,7 +340,6 @@
 }
 
 /* 帯の中身は、出す段階になったものから、少し下からすっと現す */
-.forge-compact__name,
 .forge-compact__stats,
 .forge-compact .forge-compact__icon {
   opacity: 0;
@@ -348,28 +347,15 @@
   transition: opacity 0.2s, transform 0.2s ease-out;
 }
 
-.forge-compact__name.is-on,
 .forge-compact__stats.is-on,
 .forge-compact .forge-compact__icon.is-on {
   opacity: 1;
   transform: none;
 }
 
-/* 帯の高さを決めておくため、名前は1行（15文字まで入る大きさ） */
-.forge-compact__name {
-  display: block;
-  font-size: 15px;
-  line-height: 1.3;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .forge-compact__stats {
   display: flex;
   gap: 14px;
-  margin-top: 2px;
 }
 
 .forge-compact__stats > span {
@@ -382,12 +368,12 @@
 .forge-compact__label { font-size: 11px; letter-spacing: 0.06em; color: var(--f-mute); }
 .forge-compact__total { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
-/* 必殺技のアイコンの基本の並び（.skill__icon）より強く指定して、伸びきった帯の右端の真ん中に置く */
+/* 必殺技のアイコンの基本の並び（.skill__icon）より強く指定して、帯の右端の真ん中に置く */
 .forge-compact .forge-compact__icon {
-  --skill-box: 44px;
+  --skill-box: 38px;
   position: absolute;
   right: 16px;
-  top: 12px;
+  top: 5px;
 }
 
 /* ==========================================

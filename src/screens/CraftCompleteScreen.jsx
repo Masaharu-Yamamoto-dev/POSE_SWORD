@@ -1,6 +1,7 @@
 // 錬成完了画面。横長は16:9の舞台（左に剣、右に名前・ステータス・必殺技・設定）、縦長は上から順に積む。
 // 名前・ステータスの後ろ（縦長は画面全体）に自分の姿を大きく薄く敷き、設定とボタンは墨の筆跡で区切って控えめに見せる。
-// 縦長は武器庫と同じく、見本の下（情報 → 柄 → プライバシー）をスクロールさせ、下へ流すと上端に小さな情報の帯を出す。
+// 縦長は武器庫と同じく、「錬成完了」と名前は見本のすぐ下に大きいまま残し、その下（ステータス → 必殺技 → 柄 → 見え方）を
+// スクロールさせる。下へ流すと、スクロールの上端に小さな情報の帯（ステータスの数字・必殺技のアイコン）を出す。
 // 登場の演出：黒い影の刀身と柄が合わさる → その瞬間に影が消えて姿が出て、円相が描かれ、光り、剣が弾み、墨が飛び散る →
 // 名前とステータスが左から入り、名前を書き、数字を数え上げる → 設定とボタンが出る
 import { useEffect, useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import {
   CompactBar, EnsoInk, HiltPicker, InkBurst, NameEditor, PrivacyLabel, PrivacyPicker, RadarChart, SkillInfo, StatsList, SwordStand,
 } from '../components/SwordForgeParts.jsx';
 import {
-  baseStatsOf, bonusOf, prefersReducedMotion, totalsOf, useAnimatedValues, useCompactLevel, usePortrait, useStageScale,
+  baseStatsOf, bonusOf, compactWrapClass, prefersReducedMotion, totalsOf, useAnimatedValues, useCompactLevel, usePortrait, useStageScale,
 } from '../components/swordForge.js';
 import { privacyOf } from '../swordPrivacy.js';
 import './CraftCompleteScreen.css';
@@ -19,8 +20,8 @@ const INTRO_MS = 2300;
 const NAME_MAX = 15;
 // 舞台がこれより小さく縮んでいるときは、名前の書き換え欄を画面の上端に等倍で出す
 const OVERLAY_SCALE = 0.8;
-// 縦長：これらが帯の後ろへ隠れた順に、上端の小さな情報の帯へ出す
-const COMPACT_PARTS = ['.forge-done__name', '.forge-done__stats', '.forge-done__skill'];
+// 縦長：これらが帯の後ろへ隠れた順に、スクロールの上端の小さな情報の帯へ出す（名前はスクロールの外なので入れない）
+const COMPACT_PARTS = ['.forge-done__stats', '.forge-done__skill'];
 
 export default function CraftCompleteScreen({
   sword, updateSword, updatePrivacy, setStep, startNewCrafting, startRecapture, toggleSwordFlip, craftReturnStep, swordListLength,
@@ -31,7 +32,7 @@ export default function CraftCompleteScreen({
   const scale = useStageScale();
   const [playing, setPlaying] = useState(() => intro && !prefersReducedMotion());
   const [transition, setTransition] = useState('enter');
-  const [compactLevel, onScroll] = useCompactLevel(COMPACT_PARTS);
+  const [compactLevel, onScroll, scrolled] = useCompactLevel(COMPACT_PARTS);
   const [spin, setSpin] = useState(0);
   const [guided, setGuided] = useState(false);
   const ensoRef = useRef(null);
@@ -162,11 +163,14 @@ export default function CraftCompleteScreen({
         {figure}
         <div className="forge-done__main">
           {stage}
-          <div className={`forge-scroll-wrap ${compactLevel ? `is-compact-${compactLevel}` : ''}`}>
+          {/* 「錬成完了」と名前（名前を変えるボタン）はスクロールの外に置き、下へ流しても大きいまま残す */}
+          <div className="forge-done__head">
+            <h1 className="forge-done__title intro-slide">錬成完了</h1>
+            {nameEditor}
+          </div>
+          <div className={compactWrapClass(compactLevel, scrolled)}>
             <div className="forge-scroll" onScroll={onScroll}>
               <div className="forge-done__info">
-                <h1 className="forge-done__title intro-slide">錬成完了</h1>
-                {nameEditor}
                 {stats}
                 <SkillInfo hiltType={hiltType} className="forge-done__skill intro-slide" />
               </div>
@@ -182,7 +186,7 @@ export default function CraftCompleteScreen({
                 </section>
               </div>
             </div>
-            <CompactBar name={sword.name} shown={shown} hiltType={hiltType} level={compactLevel} />
+            <CompactBar shown={shown} hiltType={hiltType} level={compactLevel} />
           </div>
         </div>
         <div className="forge-done__actions forge-bottom-bar intro-late">

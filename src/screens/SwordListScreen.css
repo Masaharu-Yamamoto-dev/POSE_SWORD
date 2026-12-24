@@ -717,7 +717,13 @@
 .armory--port .armory__card-total { width: 2.6em; font-size: 20px; }
 .armory--port .armory__card-icon { --skill-box: 30px; }
 
-.armory--port .armory__info { padding-top: 8px; }
+/* 装備の札と名前。スクロールの外にあり、下へ流しても動かない（装備の札はこの中の右上） */
+.armory--port .armory__head {
+  position: relative;
+  z-index: 4;
+  flex-shrink: 0;
+  padding-top: 8px;
+}
 
 .armory--port .armory__equip { --eq-w: 84px; --eq-h: 34px; --eq-fs: 16px; top: 8px; }
 
@@ -734,7 +740,7 @@
 
 .armory--port .armory__stats {
   gap: 14px;
-  margin-top: 26px;
+  margin-top: 12px;
 }
 
 .armory--port .armory__stats .radar { width: 114px; height: 97px; --radar-font: 11px; }
@@ -756,8 +762,8 @@
 .armory--port .armory__settings {
   position: relative;
   box-sizing: border-box;
-  /* 一番下までスクロールしたとき、上の情報（必殺技まで）が帯の後ろへ入りきるだけの高さは取る（帯の高さ 68px ＋上の余白 18px より少し小さく） */
-  min-height: calc(100% - 80px);
+  /* 一番下までスクロールしたとき、上の情報（必殺技まで）が帯の後ろへ入りきるだけの高さは取る（帯の高さ 48px ＋上の余白 18px より少し小さく） */
+  min-height: calc(100% - 60px);
   margin-top: 18px;
   padding-top: 14px;
 }
