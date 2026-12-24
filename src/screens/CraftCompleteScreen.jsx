@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import InkButton from '../components/InkButton.jsx';
 import Stage16x9 from '../components/Stage16x9.jsx';
 import {
-  CompactBar, EnsoInk, HiltPicker, InkBurst, NameEditor, PrivacyPicker, RadarChart, SkillInfo, StatsList, SwordStand,
+  CompactBar, EnsoInk, HiltPicker, InkBurst, NameEditor, PrivacyLabel, PrivacyPicker, RadarChart, SkillInfo, StatsList, SwordStand,
 } from '../components/SwordForgeParts.jsx';
 import {
   baseStatsOf, bonusOf, prefersReducedMotion, totalsOf, useAnimatedValues, useCompactLevel, usePortrait, useStageScale,
@@ -177,7 +177,7 @@ export default function CraftCompleteScreen({
                   {hiltPicker}
                 </section>
                 <section className="forge-done__section">
-                  <div className="forge-label">プライバシー</div>
+                  <PrivacyLabel />
                   {privacyPicker}
                 </section>
               </div>
@@ -216,7 +216,7 @@ export default function CraftCompleteScreen({
                 {hiltPicker}
               </section>
               <section>
-                <div className="forge-label">プライバシー</div>
+                <PrivacyLabel />
                 {privacyPicker}
               </section>
             </div>

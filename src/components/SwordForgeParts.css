@@ -152,11 +152,18 @@
   letter-spacing: 0.1em;
 }
 
-/* 小さな見出し（プライバシー・柄） */
+/* 小さな見出し（見え方・柄） */
 .forge-label {
   font-size: 11px;
   letter-spacing: 0.2em;
   color: var(--f-mute);
+}
+
+/* 見出しの横の添え書き（見え方の「強さには影響しません」）。字間は詰め、一回り小さく */
+.forge-label__note {
+  margin-left: 1em;
+  font-size: 0.9em;
+  letter-spacing: 0.04em;
 }
 
 /* ==========================================

@@ -41,7 +41,7 @@ const bladeOf = sword => sword?.imageSrc || swordImageSource(sword);
 const MODE_NAME = { "0": "剣（横視点・重力）モード", "1": "独楽（見下ろし）モード" };
 const MODE_SHORT = { "0": "剣", "1": "独楽" };
 const MODE_DESC = { "0": "剣を振り回して戦うモード", "1": "独楽のようにぶつかり合う半自動戦闘モード" };
-const SPECIAL_NAME = { none: "特殊ルールなし", lives: "残機制", solo: "1 vs 3" };
+const SPECIAL_NAME = { none: "一本勝負", lives: "オールスター", solo: "1 vs 3" };
 
 // 対戦で使う必殺技。剣モードは柄の必殺技、独楽は全員が竜巻猛突。1vs3 のボスは柄の必殺技に掌握斬が加わる
 const TOP_SKILL = { skillName: "竜巻猛突", skillIcon: "/skill-icons/tornado.png" };
@@ -196,7 +196,7 @@ const RuleSheet = ({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss,
     <div className="lobby-sheet" role="dialog" aria-label="ルール設定">
       <h3>いまのルール</h3>
       <p className="lobby-sheet__name">{MODE_NAME[gameMode]}</p>
-      <p className={`lobby-sheet__special ${special === 'none' ? 'is-none' : ''}`}>{SPECIAL_NAME[special]}</p>
+      <p className="lobby-sheet__special">{SPECIAL_NAME[special]}</p>
       <div className="lobby-sheet__desc">
         <p>{MODE_DESC[gameMode]}</p>
         <p>{SPECIAL_DESC[special]}</p>
@@ -204,7 +204,7 @@ const RuleSheet = ({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss,
 
       <div className="lobby-sheet__set">
         <div className="lobby-sheet__group">
-          <b>戦い方</b>
+          <b>スタイル</b>
           <div className="lobby-sheet__choices">
             {["0", "1"].map(mode => (
               <button key={mode} type="button" disabled={!canEdit}
@@ -216,13 +216,13 @@ const RuleSheet = ({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss,
           </div>
         </div>
         <div className="lobby-sheet__group">
-          <b>特殊ルール</b>
+          <b>ルール</b>
           <div className="lobby-sheet__choices">
-            {[["none", "なし"], ["lives", "残機制"], ["solo", "1 vs 3"]].map(([value, label]) => (
+            {["none", "lives", "solo"].map(value => (
               <button key={value} type="button" disabled={!canEdit || (value === 'solo' && gameMode === '1')}
                 className={`fuda-btn ${special === value ? 'fuda-btn--on' : 'fuda-btn--off'}`}
                 onClick={() => { if (special !== value) onSpecial(value); }}>
-                {label}
+                {SPECIAL_NAME[value]}
               </button>
             ))}
           </div>
@@ -381,7 +381,7 @@ export default function LobbyScreen({
     setTimeout(() => goToCrafting(target), 300);
   };
 
-  // 特殊ルールは「なし・残機制・1vs3」から一つ。残機制と1vs3はどちらかをONにすると、もう一方は自動で外れる。
+  // ルールは「一本勝負・オールスター（残機制）・1vs3」から一つ。残機制と1vs3はどちらかをONにすると、もう一方は自動で外れる。
   const handleSpecial = (value) => {
     if (value === 'lives') onLivesMode(true);
     else if (value === 'solo') onSoloMode(true);
@@ -722,7 +722,7 @@ export default function LobbyScreen({
             <div className="lobby-rule">
               <div className="lobby-rule__now">
                 <small>ルール</small>
-                <b>{MODE_SHORT[gameMode]}{special !== 'none' && `・${SPECIAL_NAME[special]}`}</b>
+                <b>{MODE_SHORT[gameMode]}・{SPECIAL_NAME[special]}</b>
               </div>
               <button type="button" className="fuda-btn" onClick={() => setIsRuleOpen(true)}>ルール設定</button>
             </div>

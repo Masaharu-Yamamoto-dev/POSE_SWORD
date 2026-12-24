@@ -65,7 +65,7 @@ export default function MatchIntro({ room, localPlayerId, waiting }) {
     : bySlot;
   const n = Math.min(4, Math.max(2, players.length));
 
-  const ruleName = solo ? '1 vs 3' : lives ? '残機制' : '一本勝負';
+  const ruleName = solo ? '1 vs 3' : lives ? 'オールスター' : '一本勝負';
   const desc = (koma ? '独楽のようにぶつかり合う半自動戦闘モード' : '剣を振り回して戦うモード')
     + (solo ? '　／　1人（ボス）対3人。3人側は同士討ちしません'
       : lives ? '　／　所持している剣がすべて撃破されるまで敗北しません' : '');

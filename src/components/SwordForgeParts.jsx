@@ -453,8 +453,13 @@ export function SkillInfo({ hiltType = '0', className = '' }) {
 }
 
 // ==========================================
-// プライバシー
+// 見え方（中の名前は privacy のまま）
 // ==========================================
+// 見出し。隠し方を変えても強さは変わらないことを添える
+export const PrivacyLabel = () => (
+  <div className="forge-label">見え方<span className="forge-label__note">強さには影響しません</span></div>
+);
+
 const PRIVACY_MODES = [
   { id: 'none', label: 'ナチュラル' },
   { id: 'onepoint', label: 'ワンポイント' },

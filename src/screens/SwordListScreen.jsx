@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Stage16x9 from '../components/Stage16x9.jsx';
 import {
-  CompactBar, ConfirmSheet, EnsoInk, HiltPicker, NameEditor, PrivacyPicker, RadarChart, SkillInfo, StatsList, SwordStand,
+  CompactBar, ConfirmSheet, EnsoInk, HiltPicker, NameEditor, PrivacyLabel, PrivacyPicker, RadarChart, SkillInfo, StatsList, SwordStand,
 } from '../components/SwordForgeParts.jsx';
 import {
   STAT_LABELS, baseStatsOf, bonusOf, hiltOf, totalsOf, useAnimatedValues, useCompactLevel, usePortrait, useStageScale,
@@ -348,7 +348,7 @@ export default function SwordListScreen({
   );
   const privacySection = (
     <section className="armory__section">
-      <div className="forge-label">プライバシー</div>
+      <PrivacyLabel />
       <PrivacyPicker privacy={selected.privacy} onChange={onPrivacy} thumbSrc={selected.imageSrc} />
     </section>
   );
