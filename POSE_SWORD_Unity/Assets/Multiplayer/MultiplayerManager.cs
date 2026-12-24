@@ -457,6 +457,8 @@ public class MultiplayerManager : MonoBehaviour
             float maxBladeLength = scene.generators != null && scene.generators.Length > 0 && scene.generators[0] != null
                 ? scene.generators[0].maxBladeLength : scene.hostGenerator.maxBladeLength;
             foreach (var player in config.players) CreateSword(player, network.playerSwords[0], bladeWidth, maxBladeLength, spawnPositions[player.spawnIndex]);
+            // 1vs3 の味方どうしは、試合の間ずっとすり抜ける。剣（刀身の当たり判定）を作り終えてから切る
+            IgnoreTeammateContacts();
             // 1vs3 は「1人 対 3人」の構図が伝わる専用HUDに差し替える。剣を作り終えてから配線する。
             if (soloModeActive) BuildSoloHud();
             physicsTick = 0; syncTick = 0; receivedTick = -1; nextSync = 0; nextTargetUpdate = 0;
@@ -1297,6 +1299,15 @@ public class MultiplayerManager : MonoBehaviour
         // 見た目と当たり判定を一回り大きくする。ConfigureMultiplayerが素の大きさを
         // 記録した後に呼ばれるので、ここで掛ければ以降の復帰処理にも引き継がれる。
         battle.ApplyBaseScale(buff.scaleMultiplier);
+        // 柄の必殺技の倍率は、ボスだけ技ごとに差し替える。送られてこない・使えない値の時はシーンの剣の倍率のまま
+        var skill = buff.bossSkill;
+        if (skill != null)
+        {
+            if (IsUsableMultiplier(skill.spinDash)) battle.spinDashDamageMultiplier = skill.spinDash;
+            if (IsUsableMultiplier(skill.giantSpin)) battle.giantSpinDamageMultiplier = skill.giantSpin;
+            if (IsUsableMultiplier(skill.clone)) battle.cloneDamageMultiplier = skill.clone;
+            if (IsUsableMultiplier(skill.shieldReflect)) battle.shieldOrbReflectOverride = skill.shieldReflect;
+        }
         // 巨大回転斬の巨大化はボスだけ別の倍率にする。巨大化を動かすのはホストで、大きさは同期でゲストに届く。
         // 「届く範囲の円」は今の剣の大きさから測るので、倍率を変えても全員の画面で自動的に合う
         battle.giantSpinScale = bossGiantSpinScale;
@@ -1950,8 +1961,26 @@ public class MultiplayerManager : MonoBehaviour
         rb.constraints = RigidbodyConstraints2D.FreezeAll;
     }
 
+    // ▼【新規追加】1vs3：同じ陣営の剣どうしの当たり判定を、試合の間ずっと切ってすり抜けさせる。
+    // 以前は味方にダメージこそ入らないものの、ぶつかると弾く力（SwordBattle.bounceForce）は掛かっていたため、
+    // 刀身の横幅が大きい剣ほど味方とぶつかり、弾き飛ばされていた。
+    // 剣は試合の終わり（StopCurrent）に arena ごと破棄されるので、切った組を戻す必要はない
+    void IgnoreTeammateContacts()
+    {
+        if (!soloModeActive) return;
+        var list = swords.ToList();
+        for (int i = 0; i < list.Count; i++)
+            for (int j = i + 1; j < list.Count; j++)
+            {
+                if (list[i].Value == null || list[j].Value == null || !AreTeammates(list[i].Key, list[j].Key)) continue;
+                var theirs = list[j].Value.GetComponentsInChildren<Collider2D>(true);
+                foreach (var own in list[i].Value.GetComponentsInChildren<Collider2D>(true))
+                    foreach (var other in theirs) Physics2D.IgnoreCollision(own, other, true);
+            }
+    }
+
     // 同じ陣営の、場に出ている剣。陣営があるのは1vs3だけなので、個人戦では常に空。
-    // 大回転斬が味方をすり抜けるために使う（SwordBattle.SetTeammateCollision）
+    // オレ達アタックの分身が、味方とぶつからないようにするために使う（SwordBattle.FireCloneFromMaster）
     public IEnumerable<SwordBattle> TeammateSwordsOf(string playerId)
     {
         if (!soloModeActive || config == null || playerId == null) yield break;

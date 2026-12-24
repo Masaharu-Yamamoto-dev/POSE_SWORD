@@ -1154,27 +1154,92 @@ public class MultiplayerSceneTests
         Assert.AreEqual(1f, body.gravityScale, .001f, "Ordinary gravity is back once it has descended.");
     }
 
+    // ===== 1vs3：味方どうしは試合の間ずっとすり抜ける（以前は弾く力で、横幅の大きい剣ほど味方に飛ばされていた） =====
     [UnityTest]
-    public IEnumerator SpinDashPassesThroughTeammatesOnlyWhileItLasts()
+    public IEnumerator TeammatesPassThroughEachOtherForTheWholeMatch()
     {
         Call("InitializeMultiplayer", SoloConfig("spin-team"));
         yield return null; yield return null;
         Call("BeginMultiplayer", "{\"matchId\":\"spin-team\"}");
         yield return new WaitForSecondsRealtime(3.2f);
         Assert.IsTrue(Playing);
-        var p0 = Sword("p0"); var p1 = Sword("p1"); var p2 = Sword("p2");
-        var dasher = p1.GetComponentInChildren<Collider2D>();
+        var p0 = Sword("p0"); var p1 = Sword("p1"); var p2 = Sword("p2"); var p3 = Sword("p3");
+        bool PassesThrough(Component a, Component b) =>
+            a.GetComponentsInChildren<Collider2D>(true).All(x => b.GetComponentsInChildren<Collider2D>(true).All(y => Physics2D.GetIgnoreCollision(x, y)));
+        bool Collides(Component a, Component b) =>
+            a.GetComponentsInChildren<Collider2D>(true).All(x => b.GetComponentsInChildren<Collider2D>(true).All(y => !Physics2D.GetIgnoreCollision(x, y)));
 
+        Assert.IsTrue(PassesThrough(p1, p2) && PassesThrough(p1, p3) && PassesThrough(p2, p3), "Teammates pass through each other from the start.");
+        Assert.IsTrue(Collides(p0, p1) && Collides(p0, p2) && Collides(p0, p3), "The boss still hits the trio.");
+
+        // 大回転斬の前後でも変わらない（以前は突進の終わりに味方との当たり判定を戻していた）
         FireUltimate(p1, "0");
         yield return WaitUntilShooting(p1);
         Assert.IsTrue(Field(p1, "isDashShooting"), "The dash has launched.");
-        Assert.IsTrue(p2.GetComponentsInChildren<Collider2D>().All(c => Physics2D.GetIgnoreCollision(dasher, c)), "Teammates are passed through.");
-        Assert.IsTrue(p0.GetComponentsInChildren<Collider2D>().All(c => !Physics2D.GetIgnoreCollision(dasher, c)), "The opposing side is still hit.");
-
+        Assert.IsTrue(PassesThrough(p1, p2), "Teammates are passed through during the dash.");
         float giveUp = Time.realtimeSinceStartup + 4f;
         while (Field(p1, "isDashing") && Time.realtimeSinceStartup < giveUp) yield return null;
         Assert.IsFalse(Field(p1, "isDashing"));
-        Assert.IsTrue(p2.GetComponentsInChildren<Collider2D>().All(c => !Physics2D.GetIgnoreCollision(dasher, c)), "Teammates collide again once the dash is over.");
+        Assert.IsTrue(PassesThrough(p1, p2) && PassesThrough(p1, p3), "Teammates still pass through once the dash is over.");
+        Assert.IsTrue(Collides(p0, p1), "The boss still hits the dasher.");
+    }
+
+    // ===== 1vs3：ボスの柄の必殺技の倍率は、ボスの強化（bossSkill）で技ごとに差し替えられる。3人側は変わらない =====
+    [UnityTest]
+    public IEnumerator BossSkillMultipliersReplaceOnlyTheBossesOwn()
+    {
+        string config = SoloConfig("boss-skill").Replace("\"judgmentKnockback\":1}",
+            "\"judgmentKnockback\":1,\"bossSkill\":{\"spinDash\":1.5,\"giantSpin\":0.8,\"clone\":0.3,\"shieldReflect\":0}}");
+        Call("InitializeMultiplayer", config);
+        yield return null; yield return null;
+        Call("BeginMultiplayer", "{\"matchId\":\"boss-skill\"}");
+        yield return new WaitForSecondsRealtime(3.2f);
+        Assert.IsTrue(Playing);
+        var boss = Sword("p0"); var trio = Sword("p1");
+        float Field(Component sword, string name) => (float)sword.GetType().GetField(name).GetValue(sword);
+        Assert.AreEqual(1.5f, Field(boss, "spinDashDamageMultiplier"), .0001f, "The boss's spin dash uses its own multiplier.");
+        Assert.AreEqual(.8f, Field(boss, "giantSpinDamageMultiplier"), .0001f, "The boss's giant spin uses its own multiplier.");
+        Assert.AreEqual(.3f, Field(boss, "cloneDamageMultiplier"), .0001f, "The boss's clones use their own multiplier.");
+        // 0 の項目はシーンの剣の倍率のまま
+        Assert.AreEqual(Field(trio, "leafShieldReflectMultiplier"),
+            (float)boss.GetType().GetProperty("ShieldOrbReflectMultiplier").GetValue(boss), .0001f,
+            "A missing multiplier leaves the scene's value.");
+        Assert.AreNotEqual(1.5f, Field(trio, "spinDashDamageMultiplier"), "The trio keep the scene's multipliers.");
+        Assert.AreNotEqual(.3f, Field(trio, "cloneDamageMultiplier"), "The trio keep the scene's multipliers.");
+
+        // オレ達アタックの分身1体の威力：ボスの攻撃力 × ボス用の倍率
+        int attack = (int)boss.GetType().GetField("attack").GetValue(boss);
+        FireUltimate(boss, "2");
+        var fired = new System.Collections.Generic.List<(Component clone, float at, float fromMaster)>();
+        yield return CollectFiredClones(boss, fired, 3f);
+        Assert.Greater(fired.Count, 0, "A clone is fired.");
+        var damageField = RuntimeType("SwordCloneProjectile").GetField("damage", BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.AreEqual(Mathf.Max(Mathf.RoundToInt(attack * .3f), 1), (int)damageField.GetValue(fired[0].clone),
+            "A boss clone hits for the boss's attack times the boss's clone multiplier.");
+    }
+
+    // ===== 1vs3：オレ達アタックの分身は味方をすり抜ける（以前は味方に当たると消えていた） =====
+    [UnityTest]
+    public IEnumerator CloneRushPassesThroughTeammates()
+    {
+        Call("InitializeMultiplayer", SoloConfig("clone-team"));
+        yield return null; yield return null;
+        Call("BeginMultiplayer", "{\"matchId\":\"clone-team\"}");
+        yield return new WaitForSecondsRealtime(3.2f);
+        Assert.IsTrue(Playing);
+        var p0 = Sword("p0"); var p1 = Sword("p1"); var p2 = Sword("p2"); var p3 = Sword("p3");
+
+        FireUltimate(p1, "2"); // オレ達アタック
+        var fired = new System.Collections.Generic.List<(Component clone, float at, float fromMaster)>();
+        yield return CollectFiredClones(p1, fired, 3f);
+        Assert.AreEqual(3, fired.Count, "Every clone is fired.");
+        foreach (var (clone, _, _) in fired.Where(f => f.clone != null))
+        {
+            var col = clone.GetComponent<Collider2D>();
+            Assert.IsTrue(p2.GetComponentsInChildren<Collider2D>(true).Concat(p3.GetComponentsInChildren<Collider2D>(true))
+                .All(c => Physics2D.GetIgnoreCollision(col, c)), "A clone passes through the teammates.");
+            Assert.IsTrue(p0.GetComponentsInChildren<Collider2D>(true).All(c => !Physics2D.GetIgnoreCollision(col, c)), "A clone still hits the boss.");
+        }
     }
 
 }

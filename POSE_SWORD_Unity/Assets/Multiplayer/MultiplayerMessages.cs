@@ -29,6 +29,18 @@ using UnityEngine;
     // MultiplayerManager の Inspector で決める（全員が同じビルドを使うので値は揃う）
     public float judgmentDamageMultiplier;
     public float judgmentKnockback;
+    // ▼【新規追加】ボスの柄の必殺技の威力の倍率。技ごとに、シーンの剣の倍率の代わりに使う
+    public MultiplayerBossSkill bossSkill;
+}
+// ▼【新規追加】1vs3のボスだけが使う、柄の必殺技の倍率（どれも攻撃力に掛ける）。
+// attackMultiplier が必殺技にも効き、技の倍率と重なって強くなりすぎるので、ボスだけ技ごとに別の倍率にする。
+// 送られてこない・0の項目は、シーンの剣の倍率のまま（3人側は常にシーンの剣の倍率）
+[Serializable] public class MultiplayerBossSkill
+{
+    public float spinDash;      // 大回転斬（SwordBattle.spinDashDamageMultiplier の代わり）
+    public float giantSpin;     // 巨大回転斬（giantSpinDamageMultiplier の代わり）
+    public float clone;         // オレ達アタックの分身1体（cloneDamageMultiplier の代わり）
+    public float shieldReflect; // オレ達シールドの分身に触れた敵へ返す分（本体を殴ってきた敵へ返す分は変えない）
 }
 [Serializable] public class MultiplayerConfig
 {

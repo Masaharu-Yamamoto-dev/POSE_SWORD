@@ -509,6 +509,8 @@ test('the boss buff rides along with the solo roster and is absent otherwise', (
   const buff = soloConfig(solo).soloBuff;
   assert.equal(buff.maxSp, 200);
   assert.ok(buff.hpMultiplier > 1 && buff.suppressRadius > 0);
+  for (const key of ['spinDash', 'giantSpin', 'clone', 'shieldReflect'])
+    assert.ok(buff.bossSkill[key] > 0, `ボスの柄の必殺技の倍率（${key}）も配る`);
 
   const normal = setup();
   start(normal);

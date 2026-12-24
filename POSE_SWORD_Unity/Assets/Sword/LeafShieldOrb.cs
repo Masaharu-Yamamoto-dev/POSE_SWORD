@@ -188,7 +188,8 @@ public class LeafShieldOrb : MonoBehaviour
         if (lastTouched.TryGetValue(target, out var touchedAt) && Time.time - touchedAt < RetouchInterval) return;
         lastTouched[target] = Time.time;
         // 敵に返す（無敵の相手には通らないが、耐久は減る）
-        owner.TryShieldRetaliate(target, transform.position, owner.attack);
+        // 分身に触れた敵には、自分の攻撃力×倍率を返す（1vs3のボスは、ボス用の倍率 ShieldOrbReflectMultiplier）
+        owner.TryShieldRetaliate(target, transform.position, owner.attack, owner.ShieldOrbReflectMultiplier);
         Wear(1);
     }
 
