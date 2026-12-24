@@ -700,7 +700,7 @@ button.lobby-sword__body { cursor: pointer; }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 24px; /* 名前の横の「？」とルール設定の札を、離して別のものに見せる */
   text-align: left;
 }
 
@@ -719,8 +719,40 @@ button.lobby-sword__body { cursor: pointer; }
 /* 武器庫でできることの添え書き。ボタンの中で一回り小さく */
 .lobby-armory__sub { font-size: 14px; letter-spacing: 0.02em; }
 
-.lobby-rule__now { min-width: 9.5em; }
 .lobby-rule__now b { font-size: 18px; font-weight: normal; white-space: nowrap; }
+
+/* いまのルールの名前と、その横の「？」（ルール説明を開く）。ルール設定の札（墨を敷いた四角）とは、
+   丸い線だけの形と、名前に寄り添う場所で見分けられるようにする */
+.lobby-rule__name { display: flex; align-items: center; gap: 10px; }
+/* 名前の欄：出しうる名前をすべて同じ升に重ね、いちばん長い名前の幅にする。見えるのは今の名前だけ。
+   ルールを変えても欄の幅が変わらないので、横の「？」もルール設定の札も動かない */
+.lobby-rule__label { display: grid; }
+.lobby-rule__label > b { grid-area: 1 / 1; }
+.lobby-rule__sizer { visibility: hidden; }
+/* ルール設定の札は、上の「ルール」の小見出しではなく、名前の行の高さにそろえる */
+.lobby-rule > .fuda-btn { align-self: flex-end; margin-bottom: 6px; }
+.lobby-rule__help {
+  position: relative;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-family: var(--font-brush);
+  font-size: 17px;
+  line-height: 1;
+  color: var(--sumi);
+  background: transparent;
+  border: 2px solid var(--sumi);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+/* スマホでは舞台ごと縮むので、見た目の丸より広い範囲で押せるようにする */
+.lobby-rule__help::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
+.lobby-rule__help:hover,
+.lobby-rule__help:focus-visible { color: var(--shu); border-color: var(--shu); outline: none; }
 
 .lobby-mid {
   grid-column: 2;

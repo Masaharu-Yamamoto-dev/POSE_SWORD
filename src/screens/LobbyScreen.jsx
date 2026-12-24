@@ -169,10 +169,15 @@ const HiltSkillButton = ({ skill, hiltType, disabled, disabledTitle, onNext }) =
   </button>
 );
 
+// ロビーの下の帯に出しうるルール名のすべて。名前の欄をいちばん長い名前の幅に合わせ、
+// ルールを変えても横の「？」が動かないようにするために使う
+const ALL_RULE_LABELS = Object.keys(RULES_OF_STYLE)
+  .flatMap(style => RULES_OF_STYLE[style].map(rule => `${STYLE_NAME[style]}・${RULE_NAME[rule]}`));
+
 // ==========================================
 // ルール設定（ホスト以外は説明を読むだけ）
 // ==========================================
-const RuleSheet = ({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss, onNpcBoss, seatsFull, onClose }) => (
+const RuleSheet =({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss, onNpcBoss, seatsFull, onClose }) => (
   <div className="lobby-veil" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="lobby-sheet" role="dialog" aria-label="ルール設定">
       <h3>いまのルール</h3>
@@ -776,12 +781,21 @@ export default function LobbyScreen({
               <p className="lobby-mid__status">{status}</p>
             </div>
 
+            {/* ルール説明は、いまのルールの名前の横の「？」（丸い線だけ）。ルール設定の札とは形と場所を分けて、
+                同じ札が2枚並んで見分けにくかったのを避ける。
+                名前の欄は、出しうる名前をすべて見えないまま重ねておき、いちばん長い名前の幅に固定する（「？」を動かさない） */}
             <div className="lobby-rule">
               <div className="lobby-rule__now">
                 <small>ルール</small>
-                <b>{STYLE_NAME[gameMode]}・{RULE_NAME[special]}</b>
+                <span className="lobby-rule__name">
+                  <span className="lobby-rule__label">
+                    <b>{STYLE_NAME[gameMode]}・{RULE_NAME[special]}</b>
+                    {ALL_RULE_LABELS.map(label => <b key={label} className="lobby-rule__sizer" aria-hidden="true">{label}</b>)}
+                  </span>
+                  <button type="button" className="lobby-rule__help" aria-label="ルール説明" title="ルール説明"
+                    onClick={() => setIsGuideOpen(true)}>？</button>
+                </span>
               </div>
-              <button type="button" className="fuda-btn" onClick={() => setIsGuideOpen(true)}>ルール説明</button>
               <button type="button" className="fuda-btn" onClick={() => setIsRuleOpen(true)}>ルール設定</button>
             </div>
           </div>
