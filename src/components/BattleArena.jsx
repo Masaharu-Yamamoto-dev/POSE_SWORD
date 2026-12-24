@@ -52,9 +52,13 @@ export default function BattleArena({ bridge, view, onLoadFailed }) {
     return () => bridge.setSender(null);
   }, [bridge, isLoaded, sendMessage]);
 
+  // ロビーに入った時点から読み込むので、試合が始まる前に失敗することもある。そのときは試合が始まってから知らせる
   useEffect(() => {
-    if (initialisationError) onLoadFailed(matchId);
+    if (initialisationError && matchId) onLoadFailed(matchId);
   }, [initialisationError, matchId, onLoadFailed]);
+
+  // 外したら、次に置く Unity が前の Unity の準備完了を引き継がないようにする
+  useEffect(() => () => bridge.unityGone(), [bridge]);
 
 
   return (

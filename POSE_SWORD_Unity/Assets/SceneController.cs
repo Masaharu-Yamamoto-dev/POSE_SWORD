@@ -129,6 +129,11 @@ public class SceneController : MonoBehaviour
 
     void Start()
     {
+        // ▼【変更】起動時のローカルデモ（テスト用の剣での自動対戦）は、Unityエディタで確かめるときだけ動かす。
+        // 本番(WebGL)では、ランダムマッチを探し始めた・ロビーに入った時点からReactがUnityを裏で読み込むようになり、
+        // 対戦が始まるまでの間ずっと、隠れたままデモが動いて打撃音が鳴ってしまうため。
+        // （対戦の準備は MultiplayerManager.InitializeMultiplayer が自分で行うので、デモが動いていなくても困らない）
+        if (!Application.isEditor) return;
         if (autoTestOnStart && debugBattleJsonFile != null && !string.IsNullOrEmpty(debugBattleJsonFile.text))
         {
             if (NetworkManager.Instance != null) NetworkManager.Instance.SetPlayerInfoDirect(0, 2, true);
@@ -139,6 +144,8 @@ public class SceneController : MonoBehaviour
     void Update()
     {
         // 起動後も「T」キーを押せば、インスペクタの数値を反映して何度でもカウントダウンからやり直せます
+        // ▼【変更】これもエディタだけ。本番では、裏でUnityが動いている間に名前の入力などで打った「T」で、デモが始まってしまうため
+        if (!Application.isEditor) return;
         if (Input.GetKeyDown(KeyCode.T))
         {
             if (debugBattleJsonFile != null && !string.IsNullOrEmpty(debugBattleJsonFile.text))

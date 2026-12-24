@@ -8,6 +8,8 @@
          絞った版（約150KB）を先に、全部の版（1.0MB）は後回しにして、絞った版が早く届くようにする -->
     <link rel="preload" href="/kurobara-gothic-heavy-ui.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
     <link rel="preload" href="/kurobara-gothic-heavy.woff2" as="font" type="font/woff2" crossorigin fetchpriority="low" />
+    <!-- タイトルのロゴも最初から取りに行く。最初の画面はロゴが読み込めてから出す（src/main.jsx） -->
+    <link rel="preload" href="/logo.png" as="image" fetchpriority="high" />
     <title>pose-sword</title>
   </head>
   <body>
