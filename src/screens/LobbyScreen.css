@@ -614,13 +614,13 @@ button.lobby-sword__body { cursor: pointer; }
   align-items: center;
 }
 
-/* 自分の柄の必殺技アイコン。見た目はほかの人のアイコンと同じで、ダブルクリック（2回タップ）で次の柄へ */
+/* 自分の柄の必殺技アイコン。見た目はほかの人のアイコンと同じで、押すと次の柄へ */
 .lobby-skill-btn {
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
-  touch-action: manipulation; /* 2回タップで画面が拡大されないように */
+  touch-action: manipulation; /* 続けて押したときに画面が拡大されないように */
 }
 .lobby-skill-btn:disabled { cursor: default; }
 .lobby-skill-btn:focus-visible { outline: 2px solid var(--shu); outline-offset: 2px; }

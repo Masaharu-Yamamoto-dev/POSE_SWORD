@@ -31,11 +31,9 @@ const getBaseStats = (sword) => ({
 // ほかの人の剣の本数（空きのスロットを除く）。古い送り方で一覧がないときは、装備中の1本だけ
 const swordCountOf = swordData => swordData?.swords ? swordData.swords.filter(slot => slot && !slot.isEmpty).length : 1;
 const hiltOf = sword => HILT_DATABASE[sword?.hiltType || "0"] || HILT_DATABASE["0"];
-// 柄の並び順（武器庫の柄の選び方と同じ）。自分の必殺技アイコンをダブルクリックすると、この順に次の柄へ替わる
+// 柄の並び順（武器庫の柄の選び方と同じ）。自分の必殺技アイコンを押すと、この順に次の柄へ替わる
 const HILT_IDS = Object.keys(HILT_DATABASE);
 const nextHiltOf = sword => HILT_IDS[(HILT_IDS.indexOf(sword?.hiltType || "0") + 1) % HILT_IDS.length];
-// 2回押したとみなす間隔。dblclick はスマホで出ないことがあるので、押した間隔を自分で測る
-const DOUBLE_TAP_MS = 350;
 const bladeOf = sword => sword?.imageSrc || swordImageSource(sword);
 
 // 対戦で使う必殺技。剣モードは柄の必殺技、独楽は全員が竜巻猛突。1vs3 のボスは柄の必殺技に掌握斬が加わる
@@ -160,23 +158,16 @@ const SwordFigure = ({ sword, blade, spinCount, onSpin, hiltOff }) => {
 };
 
 // ==========================================
-// 自分の柄の必殺技アイコン（ダブルクリックで次の柄へ）
+// 自分の柄の必殺技アイコン（押すと次の柄へ）
 // ==========================================
 // 替えると柄の画像とアイコンがすぐ替わる。アイコンは柄ごとに作り直して、替わったことが分かるよう小さく弾ませる
-const HiltSkillButton = ({ skill, hiltType, disabled, disabledTitle, onNext }) => {
-  const lastTapRef = useRef(-Infinity);
-  const onClick = e => {
-    if (e.timeStamp - lastTapRef.current < DOUBLE_TAP_MS) { lastTapRef.current = -Infinity; onNext(); }
-    else lastTapRef.current = e.timeStamp;
-  };
-  return (
-    <button type="button" className="skill__icon lobby-skill-btn" onClick={onClick} disabled={disabled}
-      title={disabled ? disabledTitle : `${skill.skillName}（ダブルクリックで柄を替える）`}
-      aria-label={`必殺技：${skill.skillName}。ダブルクリックで次の柄に替える`}>
-      <img key={hiltType} src={skill.skillIcon} alt="" draggable={false} />
-    </button>
-  );
-};
+const HiltSkillButton = ({ skill, hiltType, disabled, disabledTitle, onNext }) => (
+  <button type="button" className="skill__icon lobby-skill-btn" onClick={onNext} disabled={disabled}
+    title={disabled ? disabledTitle : `${skill.skillName}（押すと柄を替える）`}
+    aria-label={`必殺技：${skill.skillName}。押すと次の柄に替える`}>
+    <img key={hiltType} src={skill.skillIcon} alt="" draggable={false} />
+  </button>
+);
 
 // ==========================================
 // ルール設定（ホスト以外は説明を読むだけ）
@@ -655,7 +646,7 @@ export default function LobbyScreen({
 
         <div className="lobby-row">
           {isMe ? (
-            // 自分の下段：左に手持ちの剣、右に必殺技のアイコン（柄の技はダブルクリックで次の柄へ。独楽は全員共通の技なので替えない）
+            // 自分の下段：左に手持ちの剣、右に必殺技のアイコン（柄の技は押すと次の柄へ。独楽は全員共通の技なので替えない）
             <>
               <div className="lobby-slots">{renderMySlots()}</div>
               <span className="lobby-skills">
