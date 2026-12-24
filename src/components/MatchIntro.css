@@ -419,7 +419,7 @@
 .match-intro.is-koma .mi-rule__mode { font-size: 30px; }
 .mi-rule__text { display: flex; flex-direction: column; gap: 5px; }
 .mi-rule__name { margin: 0; font-size: 36px; font-weight: normal; line-height: 1.1; white-space: nowrap; color: var(--washi); }
-.mi-rule__desc { margin: 0; font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; color: rgba(239, 233, 220, 0.72); }
+.mi-rule__desc { margin: 0; font-size: 13px; line-height: 1.6; letter-spacing: 0.04em; white-space: nowrap; color: rgba(239, 233, 220, 0.72); }
 
 /* ---------- 下：最低限の表示時間を刻む墨の線 ---------- */
 .mi-timer { position: absolute; z-index: 8; left: 40px; right: 40px; bottom: 8px; height: 22px; }

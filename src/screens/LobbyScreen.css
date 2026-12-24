@@ -827,7 +827,7 @@ button.lobby-sword__body { cursor: pointer; }
 
 /* 名前は一行ずつ、説明は行数ぶんの高さを先に確保して、選び直しても下のボタンが動かないようにする */
 .lobby-sheet__name { font-size: 24px; line-height: 1.3; letter-spacing: 0.04em; white-space: nowrap; }
-.lobby-sheet__special { height: 1.3em; margin-top: 2px; font-size: 17px; line-height: 1.3; color: var(--shu); white-space: nowrap; }
+.lobby-sheet__special { color: var(--shu); }
 .lobby-sheet__desc { margin-top: 12px; font-size: 16px; line-height: 1.7; letter-spacing: 0.04em; }
 .lobby-sheet__desc p { min-height: 1.7em; }
 .lobby-sheet__desc p + p { min-height: 3.4em; margin-top: 4px; color: var(--usuzumi); }
@@ -853,6 +853,129 @@ button.lobby-sword__body { cursor: pointer; }
 .lobby-sheet__close { display: block; margin: 6px 0 0 auto; }
 /* 1vs3 のときだけ出るボスの行。ほかのルールでも同じ場所を空けておき、ルールを変えても画面の大きさが変わらないようにする */
 .lobby-sheet__group.is-hidden { visibility: hidden; }
+
+/* ---------- ルール説明（スタイルごとのページ。操作・ルール・必殺技を3列に並べ、列の間は細い線で区切る） ---------- */
+.lobby-sheet.lobby-guide {
+  width: min(1100px, 100%);
+  padding: 20px 28px 18px;
+  /* 文の途中（「ボタ／ン」など）で折り返さず、文節の切れ目で折り返す（対応していないブラウザではふつうに折り返す） */
+  word-break: auto-phrase;
+}
+
+.lobby-guide__head {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--kasure);
+}
+.lobby-guide__head h3 { margin: 0 0 12px; }
+.lobby-guide__lead { margin: 0 0 12px auto; font-size: 15px; letter-spacing: 0.04em; color: var(--usuzumi); }
+
+/* スタイルの切り替え：選んでいるページだけ、文字の下に朱の筆跡を引く */
+.lobby-guide__tabs { display: flex; gap: 6px; }
+.lobby-guide__tab {
+  position: relative;
+  min-width: 3.4em;
+  padding: 2px 10px 12px;
+  border: 0;
+  background: none;
+  font-family: var(--font-brush);
+  font-size: 26px;
+  letter-spacing: 0.06em;
+  color: var(--usuzumi);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.lobby-guide__tab:hover { color: var(--sumi); }
+.lobby-guide__tab.is-on { color: var(--sumi); }
+.lobby-guide__tab.is-on::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 9px;
+  background: var(--shu);
+  -webkit-mask: var(--sumi-stroke) center / cover no-repeat;
+          mask: var(--sumi-stroke) center / cover no-repeat;
+}
+.lobby-guide__tab:focus-visible { outline: 2px solid var(--shu); outline-offset: 2px; }
+
+.lobby-guide__cols {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr 1.1fr;
+  /* 中身の多い剣のページに高さをそろえ、独楽のページへ切り替えても枠の大きさが変わらないようにする */
+  min-height: 500px;
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: 0.03em;
+}
+.lobby-guide__col { padding: 14px 22px 4px; }
+.lobby-guide__col:first-child { padding-left: 0; }
+.lobby-guide__col:last-child { padding-right: 0; }
+.lobby-guide__col + .lobby-guide__col { border-left: 1px solid var(--kasure); }
+
+.lobby-guide h4 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: normal;
+  letter-spacing: 0.2em;
+  color: var(--usuzumi);
+}
+.lobby-guide h5 {
+  margin: 14px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kasure);
+  font-size: 13px;
+  font-weight: normal;
+  letter-spacing: 0.16em;
+  color: var(--usuzumi);
+}
+
+/* 見出し（操作の名前・ルールの名前）と説明。補足（PCのキー・1vs3のボス）は一段小さく薄く */
+.lobby-guide__items { margin: 0; }
+.lobby-guide__items > div + div { margin-top: 12px; }
+.lobby-guide__items dt { font-size: 16px; letter-spacing: 0.06em; }
+.lobby-guide__items dd { margin: 2px 0 0; }
+.lobby-guide__items small,
+.lobby-guide__note,
+.lobby-guide__skill-name small {
+  font-size: 12.5px;
+  color: var(--usuzumi);
+}
+.lobby-guide__items dd small { display: block; margin-top: 2px; }
+.lobby-guide__now {
+  margin-left: 0.8em;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--shu);
+}
+
+/* 決まりの一覧：頭に小さな墨の点 */
+.lobby-guide__list { margin: 0; padding: 0; list-style: none; }
+.lobby-guide__list li { position: relative; padding-left: 14px; }
+.lobby-guide__list li + li { margin-top: 4px; }
+.lobby-guide__list li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.7em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sumi);
+}
+
+.lobby-guide__sp { margin: 0 0 10px; }
+.lobby-guide__skills { margin: 0; padding: 0; list-style: none; }
+.lobby-guide__skills li { display: grid; grid-template-columns: 42px 1fr; gap: 10px; align-items: start; }
+.lobby-guide__skills li + li { margin-top: 9px; }
+.lobby-guide__skills img { width: 42px; height: 42px; border-radius: 50%; }
+.lobby-guide__skills p { margin: 0; }
+.lobby-guide__skill-name { display: flex; align-items: baseline; gap: 8px; }
+.lobby-guide__skill-name b { font-size: 15px; font-weight: normal; letter-spacing: 0.06em; }
+.lobby-guide__note { margin: 10px 0 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .lobby-col.is-ready::after,
