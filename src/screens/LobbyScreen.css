@@ -1003,7 +1003,18 @@ button.lobby-sword__body { cursor: pointer; }
 .lobby-guide__skills { margin: 0; padding: 0; list-style: none; }
 .lobby-guide__skills li { display: grid; grid-template-columns: 42px 1fr; gap: 10px; align-items: start; }
 .lobby-guide__skills li + li { margin-top: 9px; }
-.lobby-guide__skills img { width: 42px; height: 42px; border-radius: 50%; }
+/* 必殺技のアイコン。画像は縦長（672×784）で、丸い紋章（直径606・左上が 33,89）の上下に透明な余白と、
+   巨大回転斬のように丸からはみ出す人物がある。正方形に押し込むと丸が横長に潰れるので、縦横の比率を保ったまま、
+   丸の部分がちょうど枠（42px）に重なるように画像を広げて置く（武器庫などの .skill__icon と同じ考え方） */
+.lobby-guide__icon { position: relative; width: 42px; height: 42px; }
+.lobby-guide__icon img {
+  position: absolute;
+  left: calc(-33 / 606 * 100%);
+  top: calc(-89 / 606 * 100%);
+  width: calc(672 / 606 * 100%);
+  height: calc(784 / 606 * 100%);
+  max-width: none;
+}
 .lobby-guide__skills p { margin: 0; }
 .lobby-guide__skill-name { display: flex; align-items: baseline; gap: 8px; }
 .lobby-guide__skill-name b { font-size: 15px; font-weight: normal; letter-spacing: 0.06em; }

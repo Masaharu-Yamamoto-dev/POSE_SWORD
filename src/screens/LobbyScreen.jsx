@@ -293,7 +293,7 @@ const RuleGuide = ({ gameMode, special, onClose }) => {
             <ul className="lobby-guide__skills">
               {guide.skills.map(s => (
                 <li key={s.name}>
-                  <img src={s.icon} alt="" />
+                  <span className="lobby-guide__icon"><img src={s.icon} alt="" draggable={false} /></span>
                   <div>
                     <p className="lobby-guide__skill-name"><b>{s.name}</b><small>{s.who}</small></p>
                     <p>{s.desc}</p>
