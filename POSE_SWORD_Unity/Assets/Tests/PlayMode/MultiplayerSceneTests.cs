@@ -1154,34 +1154,74 @@ public class MultiplayerSceneTests
         Assert.AreEqual(1f, body.gravityScale, .001f, "Ordinary gravity is back once it has descended.");
     }
 
-    // ===== 1vs3：味方どうしは試合の間ずっとすり抜ける（以前は弾く力で、横幅の大きい剣ほど味方に飛ばされていた） =====
     [UnityTest]
-    public IEnumerator TeammatesPassThroughEachOtherForTheWholeMatch()
+    public IEnumerator SpinDashPassesThroughTeammatesOnlyWhileItLasts()
     {
         Call("InitializeMultiplayer", SoloConfig("spin-team"));
         yield return null; yield return null;
         Call("BeginMultiplayer", "{\"matchId\":\"spin-team\"}");
         yield return new WaitForSecondsRealtime(3.2f);
         Assert.IsTrue(Playing);
-        var p0 = Sword("p0"); var p1 = Sword("p1"); var p2 = Sword("p2"); var p3 = Sword("p3");
-        bool PassesThrough(Component a, Component b) =>
-            a.GetComponentsInChildren<Collider2D>(true).All(x => b.GetComponentsInChildren<Collider2D>(true).All(y => Physics2D.GetIgnoreCollision(x, y)));
-        bool Collides(Component a, Component b) =>
-            a.GetComponentsInChildren<Collider2D>(true).All(x => b.GetComponentsInChildren<Collider2D>(true).All(y => !Physics2D.GetIgnoreCollision(x, y)));
+        var p0 = Sword("p0"); var p1 = Sword("p1"); var p2 = Sword("p2");
+        var dasher = p1.GetComponentInChildren<Collider2D>();
 
-        Assert.IsTrue(PassesThrough(p1, p2) && PassesThrough(p1, p3) && PassesThrough(p2, p3), "Teammates pass through each other from the start.");
-        Assert.IsTrue(Collides(p0, p1) && Collides(p0, p2) && Collides(p0, p3), "The boss still hits the trio.");
-
-        // 大回転斬の前後でも変わらない（以前は突進の終わりに味方との当たり判定を戻していた）
         FireUltimate(p1, "0");
         yield return WaitUntilShooting(p1);
         Assert.IsTrue(Field(p1, "isDashShooting"), "The dash has launched.");
-        Assert.IsTrue(PassesThrough(p1, p2), "Teammates are passed through during the dash.");
+        Assert.IsTrue(p2.GetComponentsInChildren<Collider2D>().All(c => Physics2D.GetIgnoreCollision(dasher, c)), "Teammates are passed through.");
+        Assert.IsTrue(p0.GetComponentsInChildren<Collider2D>().All(c => !Physics2D.GetIgnoreCollision(dasher, c)), "The opposing side is still hit.");
+
         float giveUp = Time.realtimeSinceStartup + 4f;
         while (Field(p1, "isDashing") && Time.realtimeSinceStartup < giveUp) yield return null;
         Assert.IsFalse(Field(p1, "isDashing"));
-        Assert.IsTrue(PassesThrough(p1, p2) && PassesThrough(p1, p3), "Teammates still pass through once the dash is over.");
-        Assert.IsTrue(Collides(p0, p1), "The boss still hits the dasher.");
+        Assert.IsTrue(p2.GetComponentsInChildren<Collider2D>().All(c => !Physics2D.GetIgnoreCollision(dasher, c)), "Teammates collide again once the dash is over.");
+    }
+
+    // ===== 1vs3：3人側は開始の時点で隣どうしが離れていて、物理が動き出しても味方に弾き飛ばされない =====
+    // シーンの立ち位置は間隔3で、剣の横幅（柄によって約3〜3.3）とほぼ同じ。以前は隣の柄と触れた（柄2は重なった）まま動き出し、
+    // 最初の一瞬に鍔迫り合いの弾きで飛ばされていた。味方とはこれまでどおりぶつかる
+    [UnityTest]
+    public IEnumerator TrioStartsApartAndIsNotKnockedAwayByTeammates()
+    {
+        var sceneController = UnityEngine.Object.FindFirstObjectByType(RuntimeType("SceneController"));
+        var scenePositions = (Vector3[])sceneController.GetType().GetMethod("GetSpawnPositions").Invoke(sceneController, new object[] { 4, true });
+        float gap = (float)RuntimeType("MultiplayerManager").GetField("TrioSpawnGap").GetValue(null);
+        Bounds Extent(Component sword)
+        {
+            var cols = sword.GetComponentsInChildren<Collider2D>().Where(c => c.enabled && !c.isTrigger).ToArray();
+            var b = cols[0].bounds; foreach (var c in cols) b.Encapsulate(c.bounds); return b;
+        }
+        foreach (var hilt in new[] { "0", "1", "2", "3" })
+        {
+            string id = "trio-apart-" + hilt;
+            Call("InitializeMultiplayer", SoloConfig(id).Replace("\"name\":\"Test\"", "\"name\":\"Test\",\"hiltType\":\"" + hilt + "\""));
+            yield return null; yield return null; yield return null;
+            var trio = new[] { Sword("p1"), Sword("p2"), Sword("p3") };
+            Assert.IsTrue(trio[0].transform.position.x < trio[1].transform.position.x && trio[1].transform.position.x < trio[2].transform.position.x,
+                $"Hilt {hilt}: the trio keep the scene's order.");
+            Assert.AreEqual((scenePositions[1].x + scenePositions[3].x) / 2f, (trio[0].transform.position.x + trio[2].transform.position.x) / 2f, .01f,
+                $"Hilt {hilt}: the middle of the trio stays where the scene put it.");
+            for (int i = 0; i < 2; i++)
+                Assert.GreaterOrEqual(Extent(trio[i + 1]).min.x - Extent(trio[i]).max.x, gap - .01f, $"Hilt {hilt}: neighbours start apart.");
+            foreach (var (a, b) in new[] { (trio[0], trio[1]), (trio[1], trio[2]) })
+                Assert.IsTrue(a.GetComponentsInChildren<Collider2D>().All(x => b.GetComponentsInChildren<Collider2D>().All(y => !Physics2D.GetIgnoreCollision(x, y))),
+                    $"Hilt {hilt}: teammates still collide with each other.");
+
+            var starts = trio.Select(s => s.transform.position.x).ToArray();
+            var bodies = trio.Select(s => s.GetComponent<Rigidbody2D>()).ToArray();
+            Call("BeginMultiplayer", "{\"matchId\":\"" + id + "\"}");
+            float fastest = 0f, until = Time.realtimeSinceStartup + 1.5f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                fastest = Mathf.Max(fastest, bodies.Max(b => b.linearVelocity.magnitude));
+                yield return null;
+            }
+            // 落ちて床に着くだけなら秒速5ほど。弾き飛ばされると20〜110だった
+            Assert.Less(fastest, 10f, $"Hilt {hilt}: nobody is knocked away when physics starts.");
+            for (int i = 0; i < 3; i++) Assert.AreEqual(starts[i], trio[i].transform.position.x, .3f, $"Hilt {hilt}: the trio stay where they started.");
+            Call("StopMultiplayer", "{\"matchId\":\"" + id + "\"}");
+            yield return null; yield return null;
+        }
     }
 
     // ===== 1vs3：ボスの柄の必殺技の倍率は、ボスの強化（bossSkill）で技ごとに差し替えられる。3人側は変わらない =====
@@ -1240,6 +1280,47 @@ public class MultiplayerSceneTests
                 .All(c => Physics2D.GetIgnoreCollision(col, c)), "A clone passes through the teammates.");
             Assert.IsTrue(p0.GetComponentsInChildren<Collider2D>(true).All(c => !Physics2D.GetIgnoreCollision(col, c)), "A clone still hits the boss.");
         }
+    }
+
+    // ===== 1vs3：必殺技ボタンは、画面の大きさが変わったら置き直す =====
+    // Unity は対戦の前から隠れたまま（3×3ピクセル）読み込まれていて、最初の対戦は開始の合図をその状態で受け取る。
+    // その時に測った置き場所のままだと、表示された時にボタンが画面の下の外へ出ていた。
+    // テストでは画面の大きさを変えられないので、「3×3で測って外へ押し出された」状態を作り、置き直されるのを見る
+    [UnityTest]
+    public IEnumerator SoloUltimateButtonIsPlacedAgainWhenTheScreenSizeChanges()
+    {
+        Call("InitializeMultiplayer", SoloConfig("solo-button"));
+        yield return null; yield return null;
+        FieldInfo Field(string name) => manager.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+        var button = ((Canvas)Field("hudCanvas").GetValue(manager)).transform.Find("SpecialAttackButtonPL1") as RectTransform;
+        Assert.IsNotNull(button);
+        var screen = new Vector2Int(Screen.width, Screen.height);
+        Assert.AreEqual(screen, (Vector2Int)Field("ultimateButtonPlacedFor").GetValue(manager), "The placement remembers the screen it was measured on.");
+        bool moved = Field("ultimateButtonRect").GetValue(manager) != null;
+        Vector2 home = moved ? (Vector2)Field("ultimateButtonHome").GetValue(manager) : button.anchoredPosition;
+        Vector2 placed = button.anchoredPosition;
+        Debug.Log($"[テスト] 画面 {screen}・元の位置 {home}・置いた位置 {placed}");
+
+        // 3×3の画面で測って、ボタンを画面の下の外へ押し出してしまった状態
+        Field("ultimateButtonRect").SetValue(manager, button);
+        Field("ultimateButtonHome").SetValue(manager, home);
+        Field("ultimateButtonPlacedFor").SetValue(manager, new Vector2Int(3, 3));
+        button.anchoredPosition = home + new Vector2(250f, -2000f);
+        // 同じ大きさが2フレーム続いてから測り直す
+        for (int i = 0; i < 3; i++) yield return null;
+        Assert.AreEqual(screen, (Vector2Int)Field("ultimateButtonPlacedFor").GetValue(manager), "The button is measured again for the new screen.");
+        Assert.AreEqual(placed.x, button.anchoredPosition.x, .5f, "The button goes back to where a fresh placement puts it.");
+        Assert.AreEqual(placed.y, button.anchoredPosition.y, .5f, "The button goes back to where a fresh placement puts it.");
+        var corners = new Vector3[4];
+        button.GetWorldCorners(corners);
+        Assert.IsTrue(corners.All(c => c.x >= -.5f && c.x <= Screen.width + .5f && c.y >= -.5f && c.y <= Screen.height + .5f),
+            "The button is inside the screen: " + string.Join(", ", corners.Select(c => c.ToString())));
+
+        // 試合が終わったら、次の対戦のために元の位置へ戻す
+        Call("StopMultiplayer", "{\"matchId\":\"solo-button\"}");
+        yield return null;
+        Assert.AreEqual(home.x, button.anchoredPosition.x, .01f, "The button returns home after the match.");
+        Assert.AreEqual(home.y, button.anchoredPosition.y, .01f, "The button returns home after the match.");
     }
 
 }

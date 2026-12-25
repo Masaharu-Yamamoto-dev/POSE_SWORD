@@ -701,6 +701,7 @@ public static bool matchEnded = false;
         if (healed > 0) ShowHealPopup(healed);
         if (hp > 0) return;
         isDead = true; isDashing = false; currentDashType = 0; skillAllowsMovement = false; spinDashPhase = 0; giantSpinPhase = 0; cloneRushPhase = 0; cloneRushShotsLeft = 0;
+        RestoreTeammateCollisions();
         SetHiltGlow(false);
         giantSpinHitActive = false;
         pendingGiantSpinHits.Clear();
@@ -1222,6 +1223,8 @@ public static bool matchEnded = false;
     void OnDisable()
     {
         ApplySuppressButtonSkin(false);
+        // 突進の途中で剣が片付けられても、味方との当たり判定を切ったままにしない
+        RestoreTeammateCollisions();
         SetHiltGlow(false);
         // 巨大回転斬の途中で剣が片付けられても、当たり判定と重力を変えたままにしない
         EndGiantSpinPhysics();
@@ -1335,8 +1338,6 @@ public static bool matchEnded = false;
         bool wasDashing = isDashing;
         
         SwordBattle target = collision.gameObject.GetComponent<SwordBattle>();
-        // 1vs3の味方の剣とは当たり判定を切ってある（MultiplayerManager.IgnoreTeammateContacts）。万一触れても、弾く力は掛けない
-        if (target != null && MultiplayerOwner != null && MultiplayerOwner.AreTeammates(PlayerId, target.PlayerId)) return;
 
         // ▼【新規追加】大回転斬の終わり際（減速・弾かれている間）：壁や床では進む向きだけ跳ね返し、
         // 敵の剣とぶつかったらそこで打ち切って、普通の当たり方（弾かれる力など）に任せる。
@@ -2884,7 +2885,8 @@ public static bool matchEnded = false;
         // カットインが抜けてから小ジャンプに入る（以前はカットインの裏でもうジャンプが始まっていた）
         yield return StartCoroutine(PlayUltimateCutinAndWait("大回転斬!!", new Color(0.5f, 1f, 1f)));
         if (UltimateCancelled) { CancelUltimate(); dashDamageBonus = 1.0f; yield break; }
-        // 味方（1vs3の同じ陣営）とは、試合の間ずっと当たり判定を切ってある（MultiplayerManager.IgnoreTeammateContacts）
+        // 味方（1vs3の同じ陣営）はすり抜ける。戻すのは EndSwordDash
+        IgnoreTeammateCollisions();
 
         // ▼【修正】1. 小ジャンプの予備動作（Hostのみ）
         spinDashPhase = (int)SpinDashStage.Hop;
@@ -2947,6 +2949,7 @@ public static bool matchEnded = false;
         // 同じ衝突で相手側のOnCollisionEnter2Dが先に呼ばれなかった場合（ローカル対戦）に反撃をもらっていた
         currentDashType = 0;
         isDashShooting = false;
+        RestoreTeammateCollisions();
 
         if (spriteRenderer != null) spriteRenderer.color = Color.white;
 
@@ -3109,5 +3112,30 @@ public static bool matchEnded = false;
         // 突進の上乗せ倍率もここで外す。当たった衝突のダメージ計算（同じ物理ステップ）までは残しておき、
         // 衝突の速さが足りずに使われなかった場合でも、次の通常攻撃に持ち越さない
         dashDamageBonus = 1.0f;
+    }
+
+    // ▼【新規追加】大回転斬の間だけ、味方（1vs3の同じ陣営）の剣との当たり判定を切ってすり抜けさせる。
+    // 以前は味方に当たるとダメージ0のまま突進が終わっていた。切った組を覚えておき、突進の終わりに同じ組だけ戻す
+    readonly List<(Collider2D mine, Collider2D theirs)> ignoredTeammateContacts = new List<(Collider2D mine, Collider2D theirs)>();
+
+    void IgnoreTeammateCollisions()
+    {
+        RestoreTeammateCollisions();
+        if (MultiplayerOwner == null) return;
+        var mine = GetComponentsInChildren<Collider2D>();
+        foreach (var mate in MultiplayerOwner.TeammateSwordsOf(PlayerId))
+            foreach (var theirs in mate.GetComponentsInChildren<Collider2D>())
+                foreach (var own in mine)
+                {
+                    Physics2D.IgnoreCollision(own, theirs, true);
+                    ignoredTeammateContacts.Add((own, theirs));
+                }
+    }
+
+    void RestoreTeammateCollisions()
+    {
+        foreach (var pair in ignoredTeammateContacts)
+            if (pair.mine != null && pair.theirs != null) Physics2D.IgnoreCollision(pair.mine, pair.theirs, false);
+        ignoredTeammateContacts.Clear();
     }
 }
