@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ASSETS_READY_DELAY, AUTO_START_DELAY, FILL_TIMEOUT, LOBBY_FADE_MS, MATCH_INTRO_MS, RoomSession, SYNC_BACKLOG_BYTES } from '../src/network/RoomSession.js';
 import { PROTOCOL_VERSION } from '../src/network/HostRoom.js';
-import { INTRO_WAIT_LIMIT, READY_PENDING_MS } from '../src/network/RoomSession.js';
+import { INTRO_WAIT_LIMIT, JOIN_LIMIT, READY_PENDING_MS, SILENCE_LIMIT } from '../src/network/RoomSession.js';
 
 const sword = { name: '剣', hp: 100, attack: 50, weight: 50, imageStr: 'aGVsbG8=' };
 // Queue messages like a DataChannel (never synchronously re-enter send()).
@@ -433,13 +433,67 @@ test('result identities and images survive a player leaving the room', () => {
 test('heartbeat traffic cannot hold an uncompleted handshake seat forever', () => {
   const s = setup(); s.links[0][0].close(); s.net.flush();
   const [a, b] = s.net.link('never-joins'); s.host.attach(a);
-  for (let i = 0; i < 10; i++) {
-    s.advance(1000);
-    b.send({ type: 'PONG', protocolVersion: PROTOCOL_VERSION, roomEpoch: 'epoch' });
-    s.guests.slice(1).forEach(g => g.pump()); s.net.flush(); s.host.pump(); s.net.flush();
-  }
+  const beat = seconds => {
+    for (let i = 0; i < seconds; i++) {
+      s.advance(1000);
+      b.send({ type: 'PONG', protocolVersion: PROTOCOL_VERSION, roomEpoch: 'epoch' });
+      s.guests.slice(1).forEach(g => g.pump()); s.net.flush(); s.host.pump(); s.net.flush();
+    }
+  };
+  // 届き続けている間は、細い回線の入室を待つ（以前は10秒で切っていた）
+  beat(SILENCE_LIMIT / 1000 + 2);
+  assert.equal(a.open, true);
+  // それでも入室の上限を過ぎたら切って、席を空ける
+  beat((JOIN_LIMIT - SILENCE_LIMIT) / 1000);
   assert.equal(a.open, false);
   assert.equal(s.host.host.reserve('replacement'), true);
+});
+
+// 大きなメッセージは PeerJS が約16KBずつに切って送り、全部届くまで 'data' にならない。
+// 細い回線で数十秒かかる名簿(ROSTER)を受け取っている間に、生存確認が後ろに並んで届かなくても切らない
+test('a large message still arriving keeps the connection alive', () => {
+  const s = setup({}, 2);
+  const guest = new RoomSession({ sword, now: () => s.host.now() });
+  const [a, b] = s.net.link('slow-download');
+  a.dataChannel = new EventTarget(); b.dataChannel = new EventTarget();
+  s.host.attach(a); guest.attach(b); s.net.flush();
+  assert.ok(guest.view().room, 'The guest is in the room.');
+
+  // ホストからの完成したメッセージは届かず、切れ端だけが届き続ける
+  for (let i = 0; i < 20; i++) {
+    s.advance(1000);
+    b.dataChannel.dispatchEvent(new Event('message'));
+    guest.pump();
+  }
+  assert.equal(guest.view().closed, false, 'Arriving pieces keep the host alive.');
+
+  // 切れ端も止まったら、今までどおり切れる
+  for (let i = 0; i < SILENCE_LIMIT / 1000; i++) { s.advance(1000); guest.pump(); }
+  assert.equal(guest.view().closed, true);
+  assert.equal(guest.view().error, 'ホストとの接続が切れました。');
+});
+
+// ゲストは入室の返事(ACCEPT)が来るまで部屋の合言葉を知らない。その間もお互いの生存確認を数え、
+// 剣画像入りの JOIN を細い回線で送り終えるまで待つ（以前はつないでから10秒で両側が切っていた）
+test('heartbeats count while a slow join is still on its way', () => {
+  const s = setup({}, 2);
+  const guest = new RoomSession({ sword, now: () => s.host.now() });
+  const [a, b] = s.net.link('slow-upload');
+  const held = []; const send = b.send;
+  b.send = data => (data.type === 'JOIN' ? held.push(data) : send(data));
+  s.host.attach(a); guest.attach(b); s.net.flush();
+  assert.equal(held.length, 1, 'The JOIN is still on its way.');
+
+  for (let i = 0; i < 15; i++) {
+    s.advance(1000);
+    guest.pump(); s.net.flush();
+    s.host.pump(); s.guests.forEach(g => g.pump()); s.net.flush();
+  }
+  assert.equal(a.open, true, 'The host keeps the slow guest.');
+  assert.equal(guest.view().closed, false, 'The slow guest keeps the host.');
+
+  send(held.shift()); s.net.flush();
+  assert.ok(guest.view().room, 'The slow guest gets in once its JOIN arrives.');
 });
 
 // ===== 1vs3（ボス vs 三人組） =====

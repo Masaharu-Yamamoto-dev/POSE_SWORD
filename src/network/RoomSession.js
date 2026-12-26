@@ -24,6 +24,11 @@ export const MATCH_INTRO_MS = 4500;
 // SYNC は毎回全員の状態が丸ごと入っているので、詰まっている間の古いものは送らず、空いた時に最新の1つだけ送る。
 // 弱い回線で古い SYNC が列に並び続け、遅れが0.5秒以上に膨らむのを防ぐ
 export const SYNC_BACKLOG_BYTES = 4096;
+// 相手から何も届かない時間がこれだけ続いたら、切れたとみなす
+export const SILENCE_LIMIT = 10000;
+// つないでから入室（ゲストは ACCEPT、ホストは JOIN）が済むまでの上限。届き続けていても、これを過ぎたら切る。
+// 入室待ちの接続は部屋の席を1つ押さえているので、黙っている相手がほかの人の入室を長く邪魔しないようにする
+export const JOIN_LIMIT = 30000;
 // 剣画像は ROSTER でしか配らない。STATE は同じ形のまま imageStr だけを落とす。
 // 残機モードの swords[] は3本それぞれが画像を持つので、そこまで潜って削る。
 // ここを浅く削ると STATE 1通が数MBになり、心拍が詰まって接続が切れる。
@@ -197,6 +202,11 @@ export class RoomSession {
     }
     if (!this.isHost && this.links.size) { conn.close(); return; }
     this.links.set(conn.peer, link);
+    // ▼【修正】大きなメッセージ（剣画像入りの ROSTER・JOIN）は、PeerJS が約16KBずつに切って送り、全部届くまで 'data' にならない。
+    // 回線が細いと届き終わるまで数十秒かかり、その間は生存確認(PING)も後ろに並んで届かないため、
+    // 生きているのに10秒で切断扱いになっていた。下の通信路に切れ端が1つ届くたびに、生きていると記録する
+    const watchArrivals = () => conn.dataChannel?.addEventListener('message', () => { link.lastSeen = this.now(); });
+    if (conn.open) watchArrivals(); else conn.on('open', watchArrivals);
     conn.on('data', data => this.receive(link, data));
     conn.on('close', () => this.disconnected(link));
     conn.on('error', () => { this.disconnected(link); conn.close(); });
@@ -232,9 +242,11 @@ export class RoomSession {
       this.send(link, 'REJECT', { reason: 'ゲームのバージョンが異なります。再読み込みしてください。' });
       link.conn.close(); return;
     }
+    // ▼【修正】生きているかどうかは通信路そのものの話なので、部屋の合言葉(roomEpoch)を確かめる前に記録する。
+    // ゲストは入室の返事(ACCEPT)が来るまで合言葉を知らないため、以前はその間お互いの生存確認(PING)が捨てられ、数えられていなかった
+    link.lastSeen = this.now();
     if (message.type !== 'JOIN' && message.type !== 'ACCEPT' && message.type !== 'REJECT' &&
         message.roomEpoch !== this.epoch) return;
-    link.lastSeen = this.now();
     try {
       if (this.isHost) this.receiveAsHost(link, message);
       else this.receiveAsGuest(link, message);
@@ -628,7 +640,9 @@ export class RoomSession {
     if (this.isHost && this.room.phase === 'LOADING' && now >= this.loadDeadline) this.abort('読み込みが時間内に完了しませんでした。');
     if (this.isHost) this.beginIfDue();
     for (const link of [...this.links.values()]) {
-      if (now - link.lastSeen >= 10000 || (!link.playerId && now - link.attachedAt >= 10000)) {
+      // ▼【修正】以前は「つないでから10秒以内に入室が済まなければ切る」だったため、細い回線では
+      // JOIN（剣画像入り）を送り終える前に切られていた。届き続けている間は待ち、上限は JOIN_LIMIT にする
+      if (now - link.lastSeen >= SILENCE_LIMIT || (!link.playerId && now - link.attachedAt >= JOIN_LIMIT)) {
         this.disconnected(link); link.conn.close(); continue;
       }
       this.flushPendingSync(link);
