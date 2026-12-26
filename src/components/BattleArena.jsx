@@ -8,10 +8,10 @@ export default function BattleArena({ bridge, view, onLoadFailed }) {
     // 古いビルドを残しておけば、問題があれば戻せる。
     // ※ main と 1vs3 をマージした直後は、このビルドにマージ後のコードが入っていない。
     //    Unity で再ビルドして、新しいバージョンのパスへ向け直すこと。
-    loaderUrl: '/POSE_SWORD_Unity/Builds/ver3.27/Build/ver3.27.loader.js',
-    dataUrl: '/POSE_SWORD_Unity/Builds/ver3.27/Build/ver3.27.data',
-    frameworkUrl: '/POSE_SWORD_Unity/Builds/ver3.27/Build/ver3.27.framework.js',
-    codeUrl: '/POSE_SWORD_Unity/Builds/ver3.27/Build/ver3.27.wasm',
+    loaderUrl: '/POSE_SWORD_Unity/Builds/ver3.28/Build/ver3.28.loader.js',
+    dataUrl: '/POSE_SWORD_Unity/Builds/ver3.28/Build/ver3.28.data',
+    frameworkUrl: '/POSE_SWORD_Unity/Builds/ver3.28/Build/ver3.28.framework.js',
+    codeUrl: '/POSE_SWORD_Unity/Builds/ver3.28/Build/ver3.28.wasm',
   });
   
   const room = view?.room;
@@ -52,9 +52,13 @@ export default function BattleArena({ bridge, view, onLoadFailed }) {
     return () => bridge.setSender(null);
   }, [bridge, isLoaded, sendMessage]);
 
+  // ロビーに入った時点から読み込むので、試合が始まる前に失敗することもある。そのときは試合が始まってから知らせる
   useEffect(() => {
-    if (initialisationError) onLoadFailed(matchId);
+    if (initialisationError && matchId) onLoadFailed(matchId);
   }, [initialisationError, matchId, onLoadFailed]);
+
+  // 外したら、次に置く Unity が前の Unity の準備完了を引き継がないようにする
+  useEffect(() => () => bridge.unityGone(), [bridge]);
 
 
   return (

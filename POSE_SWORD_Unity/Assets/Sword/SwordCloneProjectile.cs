@@ -200,6 +200,10 @@ public class SwordCloneProjectile : MonoBehaviour
         if (hasActed) return;
 
         SwordBattle target = collision.gameObject.GetComponentInParent<SwordBattle>();
+        // ▼【修正】1vs3の味方の剣とは当たり判定を切ってある（SwordBattle.IgnoreTeammatesForClone）。
+        // 万一触れても、味方に当たったとして消えない（以前は味方に当たると「当たった」扱いで消えていた）
+        if (target != null && target != owner && owner != null && owner.MultiplayerOwner != null &&
+            owner.MultiplayerOwner.AreTeammates(owner.PlayerId, target.PlayerId)) return;
         if (target != null && target != owner)
         {
             Vector2 hitPoint = collision.contactCount > 0 ? collision.GetContact(0).point : (Vector2)transform.position;

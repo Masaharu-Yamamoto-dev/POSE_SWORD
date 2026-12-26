@@ -177,6 +177,11 @@ public static bool matchEnded = false;
     public float leafShieldRadius = 0.7f; // シールド1枚あたりの当たり判定の大きさ
     public float leafShieldOrbitSpeed = 150f; // 周回速度（度/秒）
     public float leafShieldReflectMultiplier = 1f; // 返すダメージの倍率（分身に触れた敵には自分の攻撃力、本体を殴ってきた敵にはその敵の攻撃力に掛ける）
+    // ▼【新規追加】分身に触れた敵へ返す倍率だけを、別の値にする（0なら leafShieldReflectMultiplier のまま）。
+    // 1vs3のボスだけ、ボスの強化（MultiplayerSoloBuff.bossSkill.shieldReflect）で入る。
+    // 本体を殴ってきた敵へ返す分はその敵の攻撃力が元で、ボスの強さとは関係ないので変えない
+    [System.NonSerialized] public float shieldOrbReflectOverride = 0f;
+    public float ShieldOrbReflectMultiplier => shieldOrbReflectOverride > 0f ? shieldOrbReflectOverride : leafShieldReflectMultiplier;
     // ▼【変更】オレ達シールドは防御寄りに：本体は無敵ではなく受けるダメージが減り、分身は回数で割れる
     public int leafShieldDurability = 2;            // 分身1枚の耐久（触れられる・本体が被弾するたびに1減り、0で割れる）
     // ▼ 輪の広がり方：普段は leafShieldOrbitRadius。一番近い敵が「感知射程」に入ったら広げ始め、広げた後は「実射程」まで追いかける。
@@ -2499,12 +2504,30 @@ public static bool matchEnded = false;
         foreach (Collider2D myCol in GetComponentsInChildren<Collider2D>()) Physics2D.IgnoreCollision(cloneCollider, myCol, true);
         foreach (Collider2D other in spawnedColliders) if (other != null) Physics2D.IgnoreCollision(cloneCollider, other, true);
         spawnedColliders.Add(cloneCollider);
+        // ▼【修正】1vs3の味方の剣と、味方が撃った分身ともぶつからない（以前は味方に当たると分身が消えていた）
+        IgnoreTeammatesForClone(cloneCollider);
 
         SwordCloneProjectile clone = cloneObj.AddComponent<SwordCloneProjectile>();
         clone.Setup(this, isAuthoritative, cloneDamage, cloneLifeTime, MultiplayerOwner, cloneId);
         // 演出（撃った所の閃光と輪・軌跡・飛沫など）。ゲストの画面では MultiplayerManager が同じものを付ける
         clone.Look = SkillEffects.CloneRush.Attach(cloneObj, this);
         clone.FireNow(target, direction, cloneDashSpeed, cloneHomingTurnRate, cloneHomingTime, cloneLifeTime);
+    }
+
+    // ▼【新規追加】分身を、1vs3の味方の剣（刀身・柄）と、味方がいま飛ばしている分身とすり抜けさせる。
+    // 味方の分身は撃つたびに増えるので、撃った時点で飛んでいるものを探す（後から撃たれた分身は、そちらがこちらを探す）
+    void IgnoreTeammatesForClone(Collider2D cloneCollider)
+    {
+        if (MultiplayerOwner == null) return;
+        var mates = new List<SwordBattle>(MultiplayerOwner.TeammateSwordsOf(PlayerId));
+        if (mates.Count == 0) return;
+        foreach (var mate in mates)
+            foreach (var col in mate.GetComponentsInChildren<Collider2D>(true)) Physics2D.IgnoreCollision(cloneCollider, col, true);
+        foreach (var other in FindObjectsByType<SwordCloneProjectile>(FindObjectsSortMode.None))
+        {
+            if (other == null || !mates.Contains(other.Owner)) continue;
+            foreach (var col in other.GetComponents<Collider2D>()) Physics2D.IgnoreCollision(cloneCollider, col, true);
+        }
     }
 
     // 狙える相手がいない時に分身を撃つ向き（技を出した時の相手の方）
@@ -2647,7 +2670,7 @@ public static bool matchEnded = false;
             if (orb != null && (sturdiest == null || orb.Durability > sturdiest.Durability)) sturdiest = orb;
         if (sturdiest != null) sturdiest.Wear(1);
         // 本体を殴ってきた相手には、相手自身の攻撃力ぶんを返す（殴るほど痛い）
-        if (byBody && attacker != null) TryShieldRetaliate(attacker, point, attacker.attack);
+        if (byBody && attacker != null) TryShieldRetaliate(attacker, point, attacker.attack, leafShieldReflectMultiplier);
     }
 
     // 敵に「baseAttack×倍率」を返す。分身に触れた時と本体を殴られた時で共通の間隔（同じ敵には shieldRetaliateInterval 秒に1回まで）。
@@ -2656,12 +2679,12 @@ public static bool matchEnded = false;
     // 本体で当てた攻撃ではない扱いなので、倒しても撃破の停止はない
     readonly Dictionary<SwordBattle, float> lastShieldRetaliation = new Dictionary<SwordBattle, float>();
 
-    public bool TryShieldRetaliate(SwordBattle enemy, Vector2 point, int baseAttack)
+    public bool TryShieldRetaliate(SwordBattle enemy, Vector2 point, int baseAttack, float multiplier)
     {
         if (enemy == null || enemy == this || !enemy.IsAlive || !IsAlive) return false;
         if (lastShieldRetaliation.TryGetValue(enemy, out var at) && Time.time - at < shieldRetaliateInterval) return false;
         lastShieldRetaliation[enemy] = Time.time;
-        int damage = Mathf.Max(1, Mathf.RoundToInt(baseAttack * leafShieldReflectMultiplier));
+        int damage = Mathf.Max(1, Mathf.RoundToInt(baseAttack * multiplier));
         DealDamageTo(enemy, damage, point, false, false, false);
         return true;
     }

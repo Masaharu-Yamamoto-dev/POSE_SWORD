@@ -2,9 +2,14 @@
 // 7: 1vs3 の NPC ボス。名簿に接続を持たないプレイヤー（npc: true）が入る
 // 8: SYNC の中身を項目名のない整数の並び（s）にした。Unity の MultiplayerManager.WireProtocolVersion も合わせる
 // 9: 開始の演出を見終えた知らせ（INTRO_DONE）。ホストは全員から届いてからカウントダウンを始める
+// 10: ROSTER はその相手にまだ配っていない剣画像だけを載せ、相手自身の剣の画像は送らない。
+//     装備中の1本の画像（swords[equippedIndex]）は、装備中の1枚（imageStr）と同じなら省く（JOIN・SWORD・ROSTER）。
+//     Unity の MultiplayerManager.WireProtocolVersion は SYNC の見積もり用で、SYNC は変えていないので 9 のまま
+// 11: 入室（JOIN）は装備中の1本の画像だけ。ほかの手持ちの剣の画像は、ロビーに入ってから SWORD で送る
+//     （ホストは持っている画像と重ねて受け付ける）。全員の剣がそろって配り終えるまで開始しない
 import { BOSS_NPC_SWORD, NPC_PLAYER_ID } from './bossNpcSword.js';
 
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 11;
 export const MAX_IMAGE_LENGTH = 4 * 1024 * 1024;
 // 剣本体のステータス上限(image-process/stats.pyでの生成上限: hp 100〜1000 / attack・weight 1〜100)に、
 // 柄(SwordListScreenのHILT_DATABASE)が乗せうる最大の補正値を足した、正規のプレイで届きうる本当の上限。
@@ -26,6 +31,16 @@ export const SOLO_BUFF = Object.freeze({
   // 攻撃力に掛ける。ボスの通常攻撃・必殺技・薙ぎ払いのすべてに効く。
   // 3人を相手にするので、通常攻撃1発でトリオの一撃を上回るくらいを狙っている。
   attackMultiplier: 3.5,
+  // ボスの柄の必殺技の倍率（どれも攻撃力に掛ける）。3人側はシーンの剣の倍率のまま。
+  // 上の attackMultiplier は必殺技にも効き、技の倍率と重なって強くなりすぎるので、ボスだけ技ごとにここで決める。
+  // 3人側の倍率（シーンの剣）：大回転斬 3.5 / 巨大回転斬 3 / オレ達アタック 1.4 / オレ達シールド 1。
+  // 0 にした項目はシーンの剣の倍率のまま。Unity を作り直さずに変えられる
+  bossSkill: Object.freeze({
+    spinDash: 1.0,      // 大回転斬（会心ならさらに×1.3）
+    giantSpin: 0.8,     // 巨大回転斬（1人目。2人目は×0.9、3人目以降は×0.8、柄に当たると×1.4）
+    clone: 0.3,         // オレ達アタックの分身1体（3体出る）
+    shieldReflect: 0.3, // オレ達シールドの分身に触れた敵へ返す分（本体を殴ってきた敵へ返す分は変えない）
+  }),
   spGainMultiplier: 2.5,    // 時間経過・被弾によるSP獲得量に掛ける
   // 見た目の大きさに掛ける。剣の当たり判定も一緒に大きくなるので、間合いにも効く。
   scaleMultiplier: 2.5,
@@ -312,7 +327,9 @@ export class HostRoom {
     const player = this.get(playerId);
     if (!player || !(this.phase === 'LOBBY' || (this.phase === 'RESULT' && player.inLobby))) throw new Error('武器を変更できません。');
     player.swordData = validateSword(sword);
-    player.ready = false;
+    // ▼【変更】以前は剣が変わると本人の準備完了を外していたが、ロビーの画面が準備完了のあいだは剣を変えさせないので、
+    // 実際には働いていなかった。入室のあとに後回しにした手持ちの剣を送る（RoomSession.sendSword）と、押したばかりの
+    // 準備完了が勝手に外れてしまうため外す。開始は、変わった剣が全員に届くまで RoomSession.assetsReady が待たせる
     this.revision++;
   }
 

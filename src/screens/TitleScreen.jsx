@@ -5,6 +5,7 @@ import { BusySheet } from '../components/SwordForgeParts.jsx';
 import '../components/SwordForgeParts.css';
 import Stage16x9 from '../components/Stage16x9.jsx';
 import { usePortrait } from '../components/swordForge.js';
+import { preloadUiImages } from '../preloadAssets.js';
 import './TitleScreen.css';
 
 const ID_LENGTH = 6;
@@ -18,6 +19,8 @@ const SWORD_MAX = 3;
 const SWAP_MS = 280;
 // 縦長でメニューを縮めるときの下限。これより小さいと文字が読みにくく、ボタンも押しにくい
 const MIN_FIT_ZOOM = 0.55;
+// タイトルの入場の動き（App.css の .page-enter-forward／back：0.3秒）が終わるまでの時間。少し余裕を持たせる
+const TITLE_SETTLED_MS = 400;
 
 // 縦長：メニューの中身（.title-fit）が、ロゴの下の残りの高さ（.title-side）に収まるまで縮める。
 // スクロールバーを出さないため。下限まで縮めても収まらないときだけ、バーを見せずにスクロールさせる。
@@ -101,6 +104,11 @@ export default function TitleScreen({
   const animClass = direction === "back" ? "page-enter-back" : "page-enter-forward";
   const portrait = usePortrait();
   useLockPageScroll(portrait);
+  // タイトルを出し終えたら（入場の動き 0.3 秒のあと）、ほかの画面で使う柄・必殺技のアイコンを先に読み込んでおく
+  useEffect(() => {
+    const timer = setTimeout(preloadUiImages, TITLE_SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, []);
   // ランダムマッチの希望人数（マッチング開始を押すまで選び直せる）
   const [matchSize, setMatchSize] = useState(2);
 

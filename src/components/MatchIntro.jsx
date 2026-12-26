@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { PLAYER_COLORS, swordImageSource } from '../styles';
 import { MATCH_INTRO_MS } from '../network/RoomSession.js';
 import { hiltOf } from './swordForge.js';
+import { RULE_DESC, RULE_NAME, STYLE_DESC, STYLE_NAME } from '../screens/ruleText.js';
 import './MatchIntro.css';
 
 // 火の粉（剣）と速度線（独楽）の粒の数。位置や速さは MatchIntro.css で粒ごとに決めている
@@ -65,10 +66,7 @@ export default function MatchIntro({ room, localPlayerId, waiting }) {
     : bySlot;
   const n = Math.min(4, Math.max(2, players.length));
 
-  const ruleName = solo ? '1 vs 3' : lives ? '残機制' : '一本勝負';
-  const desc = (koma ? '独楽のようにぶつかり合う半自動戦闘モード' : '剣を振り回して戦うモード')
-    + (solo ? '　／　1人（ボス）対3人。3人側は同士討ちしません'
-      : lives ? '　／　所持している剣がすべて撃破されるまで敗北しません' : '');
+  const rule = solo ? 'solo' : lives ? 'lives' : 'none';
 
   return (
     <div className={`match-intro mi-n${n} ${koma ? 'is-koma' : ''} ${lives ? 'is-lives' : ''} ${solo ? 'is-solo' : ''} ${waiting ? 'is-waiting' : ''}`}
@@ -131,10 +129,11 @@ export default function MatchIntro({ room, localPlayerId, waiting }) {
         {solo && <div className="mi-vs" aria-hidden="true"><span>VS</span></div>}
 
         <header className="mi-rule">
-          <span className="mi-rule__mode">{koma ? '独楽' : '剣'}</span>
+          <span className="mi-rule__mode">{STYLE_NAME[koma ? "1" : "0"]}</span>
           <div className="mi-rule__text">
-            <h1 className="mi-rule__name">{ruleName}</h1>
-            <p className="mi-rule__desc">{desc}</p>
+            <h1 className="mi-rule__name">{RULE_NAME[rule]}</h1>
+            {/* スタイルとルールの説明を1行ずつ */}
+            <p className="mi-rule__desc">{STYLE_DESC[koma ? "1" : "0"]}<br />{RULE_DESC[rule]}</p>
           </div>
         </header>
 

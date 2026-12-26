@@ -4,7 +4,10 @@ import { RoomSession } from './RoomSession.js';
 import { PROTOCOL_VERSION } from './HostRoom.js';
 import { UnityBattleBridge } from './UnityBattleBridge.js';
 
-const CONNECT_TIMEOUT = 15000;
+// 入室を押してからロビーが出る（最初の名簿を受け取る）までの上限。これを過ぎたら「接続が時間内に完了しませんでした」。
+// ▼【変更】15秒 → 30秒。剣画像が大きい（カメラの解像度が高い）人とホストの回線が細い組み合わせでは、
+// 届き続けているのに15秒で打ち切られていた
+const CONNECT_TIMEOUT = 30000;
 const ID_RETRIES = 5;
 // シグナリングが切れたときに繋ぎ直す回数。P2Pリンク自体は生きたままなので、
 // ここで戻れれば対戦は途切れない。

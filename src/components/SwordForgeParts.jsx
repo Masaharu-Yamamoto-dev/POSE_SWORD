@@ -453,8 +453,13 @@ export function SkillInfo({ hiltType = '0', className = '' }) {
 }
 
 // ==========================================
-// プライバシー
+// 見え方（中の名前は privacy のまま）
 // ==========================================
+// 見出し。隠し方を変えても強さは変わらないことを添える
+export const PrivacyLabel = () => (
+  <div className="forge-label">見え方<span className="forge-label__note">強さには影響しません</span></div>
+);
+
 const PRIVACY_MODES = [
   { id: 'none', label: 'ナチュラル' },
   { id: 'onepoint', label: 'ワンポイント' },
@@ -666,21 +671,21 @@ export function NameEditor({
 }
 
 // ==========================================
-// 小さな情報の帯（縦長で下へスクロールしたときに、上端に重ねる：名前・ステータスの数字・必殺技のアイコン）
+// 小さな情報の帯（縦長で下へスクロールしたときに、スクロールの上端に重ねる：ステータスの数字・必殺技のアイコン）
 // ==========================================
-// level（useCompactLevel）の段階に合わせて、元の表示が隠れた所から順に出す：1 名前、2 ステータス、3 必殺技
-export function CompactBar({ name, shown, hiltType, level }) {
+// 名前はスクロールの外にあって大きいまま残るので、帯には出さない。
+// level（useCompactLevel）の段階に合わせて、元の表示が隠れた所から順に出す：1 ステータス、2 必殺技
+export function CompactBar({ shown, hiltType, level }) {
   const hilt = hiltOf(hiltType);
   const on = n => (level >= n ? 'is-on' : '');
   return (
     <div className={`forge-compact ${level > 0 ? 'is-shown' : ''}`} aria-hidden={level === 0}>
-      <span className={`forge-compact__name ${on(1)}`}>{name}</span>
-      <span className={`forge-compact__stats ${on(2)}`}>
+      <span className={`forge-compact__stats ${on(1)}`}>
         {STAT_LABELS.map((label, i) => (
           <span key={label}><span className="forge-compact__label">{label}</span><span className="forge-compact__total">{Math.round(shown[i])}</span></span>
         ))}
       </span>
-      <span className={`skill__icon forge-compact__icon ${on(3)}`}><img src={hilt.skillIcon} alt={hilt.skillName} /></span>
+      <span className={`skill__icon forge-compact__icon ${on(2)}`}><img src={hilt.skillIcon} alt={hilt.skillName} /></span>
     </div>
   );
 }

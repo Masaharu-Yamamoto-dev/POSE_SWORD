@@ -30,6 +30,20 @@ import { DEFAULT_SPOT, base64Of, derivedImages, flipImage, makeOnepointImage, ne
 
 const ACTIVE_PHASES = ['LOADING', 'COUNTDOWN', 'PLAYING'];
 const ROOM_STEPS = ['LOBBY', 'PLAYING', 'RESULT'];
+// Unity を外すまで待つ時間（ランダムマッチで部屋に入る・入り直すときの、一瞬の切り替わりでは外さない）
+const ARENA_LINGER_MS = 1500;
+
+// on が true になったらすぐ true、false になってから ms 続いたら false を返す
+function useLingering(on, ms) {
+  const [kept, setKept] = useState(on);
+  if (on && !kept) setKept(true);
+  useEffect(() => {
+    if (on) return;
+    const timer = setTimeout(() => setKept(false), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return on || kept;
+}
 // ワンポイントの丸を動かしてから、焼き込んだ画像を作り直すまでの待ち時間
 const ONEPOINT_DEBOUNCE_MS = 200;
 
@@ -249,6 +263,11 @@ export default function PoseSwordWeb() {
     : seeking ? "MATCHING"
     : ROOM_STEPS.includes(step) || step === "TITLE" ? (roomScreen ?? "TITLE")
     : step;
+
+  // Unity は、ランダムマッチを探し始めたとき・ロビーに入ったときから裏で読み込んでおき、最初の対戦の読み込みを短くする。
+  // 部屋にいる間は、対戦が終わってロビー・武器庫へ戻っても動かし続け（これまでどおり）、タイトルに戻ったら外す。
+  // 探している途中で部屋に入る・入り直すときに一瞬だけ条件が外れても読み込み直さないよう、外すのは少し待ってから
+  const arenaOn = useLingering(room.hasArena || seeking || Boolean(view?.room && !view.closed), ARENA_LINGER_MS);
 
   // お知らせ用に、いま見ている部屋の画面を覚えておく
   useEffect(() => {
@@ -682,13 +701,13 @@ export default function PoseSwordWeb() {
       {/* スマホで全画面にするボタン（Androidなど対応する端末だけ。対戦中も押せるよう常に出す） */}
       <FullscreenButton />
 
-      {/* Unity側の描画 */}
-      {room.hasArena && (
+      {/* Unity側の描画（ランダムマッチを探し始めたとき・ロビーに入ったときから、裏で読み込んでおく） */}
+      {arenaOn && (
         <div className="arena-stage" style={{ display: shownScreen === "PLAYING" ? 'flex' : 'none' }}>
           <BattleArena bridge={room.bridge} view={view} onLoadFailed={room.reportLoadFailure} />
         </div>
       )}
-      {shownScreen === "PLAYING" && !room.hasArena && (
+      {shownScreen === "PLAYING" && !arenaOn && (
         <div style={{ ...styles.container, justifyContent: 'center', minHeight: '100vh' }}>
           <p style={{ fontSize: '20px', fontWeight: 'bold' }}>対戦を準備しています…</p>
         </div>

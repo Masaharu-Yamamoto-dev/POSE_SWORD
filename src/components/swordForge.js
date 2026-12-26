@@ -128,12 +128,15 @@ export const signed = n => n > 0 ? `＋${n}` : n < 0 ? `－${Math.abs(n)}` : '±
 // ==========================================
 // 縦長の小さな情報の帯
 // ==========================================
-// 元の表示の名前・ステータス・必殺技が、上から順に帯の後ろへ隠れるたびに、帯へ1つずつ小さく出す（段階 0〜3）。
+// 名前はスクロールの外に置いて大きいまま残すので、帯に出すのはステータスと必殺技だけ。
+// 元の表示のステータス・必殺技が、上から順に帯の後ろへ隠れるたびに、帯へ1つずつ小さく出す（段階 0〜2）。
 // それぞれ、真ん中が「その時点の帯の下端」より上へ来たら隠れたとみなす。帯の高さは CSS（.forge-scroll-wrap.is-compact-N）と同じ
-export const COMPACT_BAR_H = [0, 36, 68, 68];
+export const COMPACT_BAR_H = [0, 48, 48];
 
+// scrolled：少しでも下へ流したか（上端を短くぼかして、名前の下で中身がすっと消えるようにする）
 export function useCompactLevel(selectors) {
   const [level, setLevel] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
   const onScroll = e => {
     const box = e.currentTarget;
     const top = box.getBoundingClientRect().top;
@@ -146,6 +149,11 @@ export function useCompactLevel(selectors) {
       next += 1;
     }
     setLevel(next);
+    setScrolled(box.scrollTop > 0);
   };
-  return [level, onScroll];
+  return [level, onScroll, scrolled];
 }
+
+// 縦長のスクロールの外枠に付ける class（帯の段階と、流したかどうか）
+export const compactWrapClass = (level, scrolled) =>
+  `forge-scroll-wrap ${level ? `is-compact-${level}` : ''} ${scrolled ? 'is-scrolled' : ''}`;

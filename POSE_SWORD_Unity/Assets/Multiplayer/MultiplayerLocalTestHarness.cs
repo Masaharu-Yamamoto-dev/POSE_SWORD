@@ -85,6 +85,17 @@ public class MultiplayerLocalTestHarness : MonoBehaviour
     [Tooltip("薙ぎ払いで外へ吹き飛ばす力。そのまま速度変化(units/秒)になる。通常の剣同士の衝突は20")]
     public float judgmentKnockback = 40f;
 
+    // 本番は HostRoom.js の SOLO_BUFF.bossSkill。0にした項目はシーンの剣の倍率のまま
+    [Header("1vs3：ボスの柄の必殺技の倍率（攻撃力に掛ける。0ならシーンの剣の倍率のまま）")]
+    [Tooltip("大回転斬")]
+    public float bossSpinDash = 1.0f;
+    [Tooltip("巨大回転斬（1人目。2人目以降の減り方はシーンの剣のまま）")]
+    public float bossGiantSpin = 0.8f;
+    [Tooltip("オレ達アタックの分身1体")]
+    public float bossClone = 0.3f;
+    [Tooltip("オレ達シールドの分身に触れた敵へ返す分")]
+    public float bossShieldReflect = 0.3f;
+
     MultiplayerManager manager;
     SceneController scene;
     int localSeq;
@@ -211,7 +222,14 @@ public class MultiplayerLocalTestHarness : MonoBehaviour
             maxSp = bossMaxSp,
             suppressRadius = suppressRadius,
             judgmentDamageMultiplier = judgmentDamageMultiplier,
-            judgmentKnockback = judgmentKnockback
+            judgmentKnockback = judgmentKnockback,
+            bossSkill = new MultiplayerBossSkill
+            {
+                spinDash = bossSpinDash,
+                giantSpin = bossGiantSpin,
+                clone = bossClone,
+                shieldReflect = bossShieldReflect,
+            }
         };
     }
 

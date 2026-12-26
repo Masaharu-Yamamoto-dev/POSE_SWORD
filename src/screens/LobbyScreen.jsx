@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { PLAYER_COLORS, styles, swordImageSource } from '../styles';
 import { MAX_PLAYERS, MIN_PLAYERS, SOLO_MODE_PLAYERS, bossStats } from '../network/HostRoom';
 import { HILT_DATABASE } from './hiltDatabase.js';
+import { RULES_OF_STYLE, RULE_DESC, RULE_NAME, STYLE_DESC, STYLE_GUIDE, STYLE_NAME } from './ruleText.js';
 import InkButton from '../components/InkButton.jsx';
 import { ConfirmSheet, EnsoInk } from '../components/SwordForgeParts.jsx';
 import { STAT_LABELS, useAnimatedValues } from '../components/swordForge.js';
@@ -30,29 +31,16 @@ const getBaseStats = (sword) => ({
 // ほかの人の剣の本数（空きのスロットを除く）。古い送り方で一覧がないときは、装備中の1本だけ
 const swordCountOf = swordData => swordData?.swords ? swordData.swords.filter(slot => slot && !slot.isEmpty).length : 1;
 const hiltOf = sword => HILT_DATABASE[sword?.hiltType || "0"] || HILT_DATABASE["0"];
-// 柄の並び順（武器庫の柄の選び方と同じ）。自分の必殺技アイコンをダブルクリックすると、この順に次の柄へ替わる
+// 柄の並び順（武器庫の柄の選び方と同じ）。自分の必殺技アイコンを押すと、この順に次の柄へ替わる
 const HILT_IDS = Object.keys(HILT_DATABASE);
 const nextHiltOf = sword => HILT_IDS[(HILT_IDS.indexOf(sword?.hiltType || "0") + 1) % HILT_IDS.length];
-// 2回押したとみなす間隔。dblclick はスマホで出ないことがあるので、押した間隔を自分で測る
-const DOUBLE_TAP_MS = 350;
 const bladeOf = sword => sword?.imageSrc || swordImageSource(sword);
-
-// ルールの名前と説明。説明は以前のロビー画面の文言をそのまま使っている。
-const MODE_NAME = { "0": "剣（横視点・重力）モード", "1": "独楽（見下ろし）モード" };
-const MODE_SHORT = { "0": "剣", "1": "独楽" };
-const MODE_DESC = { "0": "剣を振り回して戦うモード", "1": "独楽のようにぶつかり合う半自動戦闘モード" };
-const SPECIAL_NAME = { none: "特殊ルールなし", lives: "残機制", solo: "1 vs 3" };
 
 // 対戦で使う必殺技。剣モードは柄の必殺技、独楽は全員が竜巻猛突。1vs3 のボスは柄の必殺技に掌握斬が加わる
 const TOP_SKILL = { skillName: "竜巻猛突", skillIcon: "/skill-icons/tornado.png" };
 const BOSS_SKILL = { skillName: "オレ掌握斬", skillIcon: "/skill-icons/grasp.png" };
 const skillsOf = (sword, gameMode, isBoss) =>
   gameMode === "1" ? [TOP_SKILL] : isBoss ? [hiltOf(sword), BOSS_SKILL] : [hiltOf(sword)];
-const SPECIAL_DESC = {
-  none: "",
-  lives: "所持している剣がすべて撃破されるまで敗北しません",
-  solo: "1人（ボス）対3人。3人側は同士討ちしません。",
-};
 
 // ==========================================
 // レーダーチャート（HP・攻・重の三角形）と、右に並べる数字（武器庫と同じ形。柄の補正の内訳は出さない）
@@ -170,59 +158,56 @@ const SwordFigure = ({ sword, blade, spinCount, onSpin, hiltOff }) => {
 };
 
 // ==========================================
-// 自分の柄の必殺技アイコン（ダブルクリックで次の柄へ）
+// 自分の柄の必殺技アイコン（押すと次の柄へ）
 // ==========================================
 // 替えると柄の画像とアイコンがすぐ替わる。アイコンは柄ごとに作り直して、替わったことが分かるよう小さく弾ませる
-const HiltSkillButton = ({ skill, hiltType, disabled, disabledTitle, onNext }) => {
-  const lastTapRef = useRef(-Infinity);
-  const onClick = e => {
-    if (e.timeStamp - lastTapRef.current < DOUBLE_TAP_MS) { lastTapRef.current = -Infinity; onNext(); }
-    else lastTapRef.current = e.timeStamp;
-  };
-  return (
-    <button type="button" className="skill__icon lobby-skill-btn" onClick={onClick} disabled={disabled}
-      title={disabled ? disabledTitle : `${skill.skillName}（ダブルクリックで柄を替える）`}
-      aria-label={`必殺技：${skill.skillName}。ダブルクリックで次の柄に替える`}>
-      <img key={hiltType} src={skill.skillIcon} alt="" draggable={false} />
-    </button>
-  );
-};
+const HiltSkillButton = ({ skill, hiltType, disabled, disabledTitle, onNext }) => (
+  <button type="button" className="skill__icon lobby-skill-btn" onClick={onNext} disabled={disabled}
+    title={disabled ? disabledTitle : `${skill.skillName}（押すと柄を替える）`}
+    aria-label={`必殺技：${skill.skillName}。押すと次の柄に替える`}>
+    <img key={hiltType} src={skill.skillIcon} alt="" draggable={false} />
+  </button>
+);
+
+// ロビーの下の帯に出しうるルール名のすべて。名前の欄をいちばん長い名前の幅に合わせ、
+// ルールを変えても横の「？」が動かないようにするために使う
+const ALL_RULE_LABELS = Object.keys(RULES_OF_STYLE)
+  .flatMap(style => RULES_OF_STYLE[style].map(rule => `${STYLE_NAME[style]}・${RULE_NAME[rule]}`));
 
 // ==========================================
 // ルール設定（ホスト以外は説明を読むだけ）
 // ==========================================
-const RuleSheet = ({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss, onNpcBoss, seatsFull, onClose }) => (
+const RuleSheet =({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss, onNpcBoss, seatsFull, onClose }) => (
   <div className="lobby-veil" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="lobby-sheet" role="dialog" aria-label="ルール設定">
       <h3>いまのルール</h3>
-      <p className="lobby-sheet__name">{MODE_NAME[gameMode]}</p>
-      <p className={`lobby-sheet__special ${special === 'none' ? 'is-none' : ''}`}>{SPECIAL_NAME[special]}</p>
+      <p className="lobby-sheet__name">{STYLE_NAME[gameMode]}・<span className="lobby-sheet__special">{RULE_NAME[special]}</span></p>
       <div className="lobby-sheet__desc">
-        <p>{MODE_DESC[gameMode]}</p>
-        <p>{SPECIAL_DESC[special]}</p>
+        <p>{STYLE_DESC[gameMode]}</p>
+        <p>{RULE_DESC[special]}</p>
       </div>
 
       <div className="lobby-sheet__set">
         <div className="lobby-sheet__group">
-          <b>戦い方</b>
+          <b>スタイル</b>
           <div className="lobby-sheet__choices">
             {["0", "1"].map(mode => (
               <button key={mode} type="button" disabled={!canEdit}
                 className={`fuda-btn ${gameMode === mode ? 'fuda-btn--on' : 'fuda-btn--off'}`}
                 onClick={() => { if (gameMode !== mode) onGameMode(mode); }}>
-                {MODE_SHORT[mode]}
+                {STYLE_NAME[mode]}
               </button>
             ))}
           </div>
         </div>
         <div className="lobby-sheet__group">
-          <b>特殊ルール</b>
+          <b>ルール</b>
           <div className="lobby-sheet__choices">
-            {[["none", "なし"], ["lives", "残機制"], ["solo", "1 vs 3"]].map(([value, label]) => (
-              <button key={value} type="button" disabled={!canEdit || (value === 'solo' && gameMode === '1')}
+            {RULES_OF_STYLE["0"].map(value => (
+              <button key={value} type="button" disabled={!canEdit || !RULES_OF_STYLE[gameMode].includes(value)}
                 className={`fuda-btn ${special === value ? 'fuda-btn--on' : 'fuda-btn--off'}`}
                 onClick={() => { if (special !== value) onSpecial(value); }}>
-                {label}
+                {RULE_NAME[value]}
               </button>
             ))}
           </div>
@@ -250,6 +235,82 @@ const RuleSheet = ({ gameMode, special, canEdit, onGameMode, onSpecial, npcBoss,
   </div>
 );
 
+// ==========================================
+// ルール説明：スタイルごとのページに、操作・ルール・必殺技を3列で並べる（文は ruleText.js）
+// ==========================================
+// 開いたときは今のスタイルのページを出す。今のルールには印を付ける（別のスタイルのページでは付けない）
+const RuleGuide = ({ gameMode, special, onClose }) => {
+  const [style, setStyle] = useState(gameMode);
+  const guide = STYLE_GUIDE[style];
+  return (
+    <div className="lobby-veil" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="lobby-sheet lobby-guide" role="dialog" aria-label="ルール説明">
+        <div className="lobby-guide__head">
+          <h3>ルール説明</h3>
+          <div className="lobby-guide__tabs" role="tablist">
+            {["0", "1"].map(s => (
+              <button key={s} type="button" role="tab" aria-selected={s === style}
+                className={`lobby-guide__tab ${s === style ? 'is-on' : ''}`} onClick={() => setStyle(s)}>
+                {STYLE_NAME[s]}
+              </button>
+            ))}
+          </div>
+          <p className="lobby-guide__lead">{STYLE_DESC[style]}</p>
+        </div>
+
+        <div className="lobby-guide__cols">
+          <section className="lobby-guide__col">
+            <h4>操作</h4>
+            <dl className="lobby-guide__items">
+              {guide.controls.map(c => (
+                <div key={c.name}>
+                  <dt>{c.name}</dt>
+                  <dd>{c.text}<small>PC：{c.keys}</small></dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section className="lobby-guide__col">
+            <h4>ルール</h4>
+            <ul className="lobby-guide__list">
+              {guide.basics.map(text => <li key={text}>{text}</li>)}
+            </ul>
+            <h5>選べるルール</h5>
+            <dl className="lobby-guide__items">
+              {RULES_OF_STYLE[style].map(r => (
+                <div key={r}>
+                  <dt>{RULE_NAME[r]}{style === gameMode && r === special && <span className="lobby-guide__now">いまのルール</span>}</dt>
+                  <dd>{RULE_DESC[r]}{guide.rules[r] && <small>{guide.rules[r]}</small>}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section className="lobby-guide__col">
+            <h4>必殺技</h4>
+            <p className="lobby-guide__sp">{guide.sp}</p>
+            <ul className="lobby-guide__skills">
+              {guide.skills.map(s => (
+                <li key={s.name}>
+                  <span className="lobby-guide__icon"><img src={s.icon} alt="" draggable={false} /></span>
+                  <div>
+                    <p className="lobby-guide__skill-name"><b>{s.name}</b><small>{s.who}</small></p>
+                    <p>{s.desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="lobby-guide__note">{guide.skillsNote}</p>
+          </section>
+        </div>
+
+        <button type="button" className="fuda-btn lobby-sheet__close" onClick={onClose}>閉じる</button>
+      </div>
+    </div>
+  );
+};
+
 // 列の並び：自分をいつも左端に出し、ほかの人を席の番号順に続ける（空席はその後ろ）
 const seatOrder = (players, myId) => {
   const me = players.find(p => p.playerId === myId);
@@ -275,6 +336,7 @@ export default function LobbyScreen({
   const [dragOverIndex, setDragOverIndex] = useState(null);
   const [transition, setTransition] = useState("enter");
   const [isRuleOpen, setIsRuleOpen] = useState(false);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
 
   // ---- 入退室の演出 ----
@@ -381,7 +443,7 @@ export default function LobbyScreen({
     setTimeout(() => goToCrafting(target), 300);
   };
 
-  // 特殊ルールは「なし・残機制・1vs3」から一つ。残機制と1vs3はどちらかをONにすると、もう一方は自動で外れる。
+  // ルールは「一本勝負・オールスター（残機制）・1vs3」から一つ。残機制と1vs3はどちらかをONにすると、もう一方は自動で外れる。
   const handleSpecial = (value) => {
     if (value === 'lives') onLivesMode(true);
     else if (value === 'solo') onSoloMode(true);
@@ -589,7 +651,7 @@ export default function LobbyScreen({
 
         <div className="lobby-row">
           {isMe ? (
-            // 自分の下段：左に手持ちの剣、右に必殺技のアイコン（柄の技はダブルクリックで次の柄へ。独楽は全員共通の技なので替えない）
+            // 自分の下段：左に手持ちの剣、右に必殺技のアイコン（柄の技は押すと次の柄へ。独楽は全員共通の技なので替えない）
             <>
               <div className="lobby-slots">{renderMySlots()}</div>
               <span className="lobby-skills">
@@ -719,10 +781,20 @@ export default function LobbyScreen({
               <p className="lobby-mid__status">{status}</p>
             </div>
 
+            {/* ルール説明は、いまのルールの名前の横の「？」（丸い線だけ）。ルール設定の札とは形と場所を分けて、
+                同じ札が2枚並んで見分けにくかったのを避ける。
+                名前の欄は、出しうる名前をすべて見えないまま重ねておき、いちばん長い名前の幅に固定する（「？」を動かさない） */}
             <div className="lobby-rule">
               <div className="lobby-rule__now">
                 <small>ルール</small>
-                <b>{MODE_SHORT[gameMode]}{special !== 'none' && `・${SPECIAL_NAME[special]}`}</b>
+                <span className="lobby-rule__name">
+                  <span className="lobby-rule__label">
+                    <b>{STYLE_NAME[gameMode]}・{RULE_NAME[special]}</b>
+                    {ALL_RULE_LABELS.map(label => <b key={label} className="lobby-rule__sizer" aria-hidden="true">{label}</b>)}
+                  </span>
+                  <button type="button" className="lobby-rule__help" aria-label="ルール説明" title="ルール説明"
+                    onClick={() => setIsGuideOpen(true)}>？</button>
+                </span>
               </div>
               <button type="button" className="fuda-btn" onClick={() => setIsRuleOpen(true)}>ルール設定</button>
             </div>
@@ -741,6 +813,8 @@ export default function LobbyScreen({
           タイトルに戻ります。
         </ConfirmSheet>
       ))}
+
+      {isGuideOpen && <RuleGuide gameMode={gameMode} special={special} onClose={() => setIsGuideOpen(false)} />}
 
       {isRuleOpen && (
         <RuleSheet

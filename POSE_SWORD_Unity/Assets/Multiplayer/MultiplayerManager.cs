@@ -260,6 +260,10 @@ public class MultiplayerManager : MonoBehaviour
     // 1vs3の間だけ動かす必殺技ボタンと、その元の位置。StopCurrent()で必ず戻す。
     private RectTransform ultimateButtonRect;
     private Vector2 ultimateButtonHome;
+    // ボタンの置き場所を測る元にしたトリオのパネルと、測った時の画面の大きさ。画面の大きさが変わったら測り直す
+    private readonly List<RectTransform> soloTrioPanels = new List<RectTransform>();
+    private Vector2Int ultimateButtonPlacedFor;
+    private Vector2Int screenSizeLastFrame;
     private Sprite slantSprite;
     // 実行時に作る文字が使うフォント。シーンで使われているものに揃える。
     private TMP_FontAsset hudFont;
@@ -682,10 +686,10 @@ public class MultiplayerManager : MonoBehaviour
         BuildBossPanel(swords[bossConfig.playerId], font);
 
         var trio = config.players.Where(p => p.team == TrioTeam).OrderBy(p => p.slotIndex).ToArray();
-        var panels = new List<RectTransform>();
+        soloTrioPanels.Clear();
         for (int i = 0; i < trio.Length; i++)
-            panels.Add(BuildTrioPanel(swords[trio[i].playerId], trio[i].slotIndex, i, trio.Length, font));
-        PlaceUltimateButtonForSolo(panels);
+            soloTrioPanels.Add(BuildTrioPanel(swords[trio[i].playerId], trio[i].slotIndex, i, trio.Length, font));
+        PlaceUltimateButtonForSolo();
     }
 
     // トリオのHPパネルは画面下端に3枚並ぶので、真ん中の1枚が画面下中央の必殺技ボタンへ重なる。
@@ -699,9 +703,12 @@ public class MultiplayerManager : MonoBehaviour
     // 右下は右手の親指の定位置で、必殺技ボタンの置き場として馴染みもある。
     // 縦横比によって右隣に収まらない時だけ、従来どおりパネルの上へ逃がす。
     // 必要な量は縦横比で変わるので実寸から出し、試合が終わったら必ず元の位置へ戻す。
-    void PlaceUltimateButtonForSolo(IEnumerable<RectTransform> trioPanels)
+    // 画面の大きさが変わったら、元の位置へ戻してから測り直す（FollowScreenSizeForUltimateButton）。
+    void PlaceUltimateButtonForSolo()
     {
-        if (ultimateButtonRect != null || hudCanvas == null) return;
+        RestoreUltimateButton();
+        ultimateButtonPlacedFor = new Vector2Int(Screen.width, Screen.height);
+        if (hudCanvas == null) return;
         var button = hudCanvas.transform.Find("SpecialAttackButtonPL1") as RectTransform;
         if (button == null) return;
         // 作ったばかりのパネルは、このフレームのレイアウトを回すまで実寸を返さない
@@ -710,7 +717,7 @@ public class MultiplayerManager : MonoBehaviour
         var corners = new Vector3[4];
         float panelTop = float.NegativeInfinity, panelRight = float.NegativeInfinity;
         float panelBottom = float.PositiveInfinity;
-        foreach (var panel in trioPanels)
+        foreach (var panel in soloTrioPanels)
         {
             if (panel == null) continue;
             panel.GetWorldCorners(corners);
@@ -737,6 +744,20 @@ public class MultiplayerManager : MonoBehaviour
         ultimateButtonRect = button;
         ultimateButtonHome = button.anchoredPosition;
         button.anchoredPosition = ultimateButtonHome + shift / scale;
+    }
+
+    // ▼【修正】Unity は対戦が始まる前から裏で読み込まれていて、その間は画面（キャンバス）が隠れているため
+    // 3×3ピクセルしかない。最初の対戦は開始の合図をこの隠れたまま受け取るので、その場で測った置き場所は
+    // 正方形の画面のものになり、16:9で表示された時にはボタンが画面の下の外へ押し出されていた
+    // （2戦目以降は、前の対戦の大きさが隠れている間も残っているので正しかった）。
+    // 画面の大きさが変わったら測り直す。CanvasScaler が新しい大きさで縮尺を出し直すのは描画の直前なので、
+    // 変わったフレームでは測らず、同じ大きさが2フレーム続いてから測る。
+    void FollowScreenSizeForUltimateButton()
+    {
+        var size = new Vector2Int(Screen.width, Screen.height);
+        bool settled = size == screenSizeLastFrame;
+        screenSizeLastFrame = size;
+        if (settled && size != ultimateButtonPlacedFor) PlaceUltimateButtonForSolo();
     }
 
     // ボタンはシーンに1つしか無く次の対戦へ持ち越されるので、1vs3以外へ戻る時に位置も必ず復帰させる。
@@ -878,6 +899,7 @@ public class MultiplayerManager : MonoBehaviour
     void UpdateSoloHud()
     {
         if (soloHudRoot == null) return;
+        FollowScreenSizeForUltimateButton();
         foreach (var pair in soloHudStates)
         {
             var battle = swords.ContainsKey(pair.Key) ? swords[pair.Key] : null;
@@ -1297,6 +1319,15 @@ public class MultiplayerManager : MonoBehaviour
         // 見た目と当たり判定を一回り大きくする。ConfigureMultiplayerが素の大きさを
         // 記録した後に呼ばれるので、ここで掛ければ以降の復帰処理にも引き継がれる。
         battle.ApplyBaseScale(buff.scaleMultiplier);
+        // 柄の必殺技の倍率は、ボスだけ技ごとに差し替える。送られてこない・使えない値の時はシーンの剣の倍率のまま
+        var skill = buff.bossSkill;
+        if (skill != null)
+        {
+            if (IsUsableMultiplier(skill.spinDash)) battle.spinDashDamageMultiplier = skill.spinDash;
+            if (IsUsableMultiplier(skill.giantSpin)) battle.giantSpinDamageMultiplier = skill.giantSpin;
+            if (IsUsableMultiplier(skill.clone)) battle.cloneDamageMultiplier = skill.clone;
+            if (IsUsableMultiplier(skill.shieldReflect)) battle.shieldOrbReflectOverride = skill.shieldReflect;
+        }
         // 巨大回転斬の巨大化はボスだけ別の倍率にする。巨大化を動かすのはホストで、大きさは同期でゲストに届く。
         // 「届く範囲の円」は今の剣の大きさから測るので、倍率を変えても全員の画面で自動的に合う
         battle.giantSpinScale = bossGiantSpinScale;
@@ -1544,6 +1575,8 @@ public class MultiplayerManager : MonoBehaviour
         yield return null;
         Physics2D.SyncTransforms();
         foreach (var rb in bodies.Values) rb.simulated = false;
+        // 当たり判定ができてから測って並べる（物理が動き出すのは BeginMultiplayer から）
+        SpreadTrioApart();
         UpdateTargets(true);
         Emit("INITIALIZED", new MultiplayerCommand { matchId = config.matchId });
     }
@@ -1950,8 +1983,56 @@ public class MultiplayerManager : MonoBehaviour
         rb.constraints = RigidbodyConstraints2D.FreezeAll;
     }
 
+    // ▼【新規追加】1vs3：3人側の隣どうしの剣の間に、開始の時点で最低これだけ空ける
+    public const float TrioSpawnGap = 1f;
+
+    // ▼【新規追加】1vs3：3人側の剣を、開始の時点で隣どうしが触れないように並べ直す。
+    // シーンの立ち位置（SceneController.sword1v3Positions）は3人の間隔が3で、剣の横幅（柄によって約3〜3.3）とほぼ同じため、
+    // 隣の柄と触れた（柄によっては重なった）まま物理が動き出し、最初の一瞬に鍔迫り合いの弾きで飛ばされていた。
+    // 並び順と3人のまん中の位置はそのままにして、間だけを広げる。間が足りていれば動かさない。
+    // ホストとゲストは同じ設定と剣から同じように並べるので、どちらの画面でも同じ位置から始まる
+    void SpreadTrioApart()
+    {
+        if (!soloModeActive) return;
+        var trio = config.players.Where(p => !IsBoss(p) && swords.TryGetValue(p.playerId, out var s) && s != null)
+            .Select(p => (id: p.playerId, sword: swords[p.playerId]))
+            .OrderBy(t => t.sword.transform.position.x).ToList();
+        if (trio.Count < 2) return;
+        var from = trio.Select(t => t.sword.transform.position.x).ToList();
+        var reach = trio.Select(t => HorizontalReach(t.sword)).ToList();
+        var to = new List<float> { from[0] };
+        for (int i = 1; i < trio.Count; i++)
+            to.Add(Mathf.Max(from[i], to[i - 1] + reach[i - 1].right + TrioSpawnGap + reach[i].left));
+        float shift = (from[0] + from[from.Count - 1] - to[0] - to[to.Count - 1]) / 2f;
+        for (int i = 0; i < trio.Count; i++)
+        {
+            float x = to[i] + shift;
+            if (Mathf.Approximately(x, from[i])) continue;
+            var t = trio[i].sword.transform;
+            t.position = new Vector3(x, t.position.y, t.position.z);
+            if (bodies.TryGetValue(trio[i].id, out var rb) && rb != null) rb.position = t.position;
+            if (spawnPositionByPlayer != null && spawnPositionByPlayer.TryGetValue(trio[i].id, out var spawn))
+                spawnPositionByPlayer[trio[i].id] = new Vector3(x, spawn.y, spawn.z);
+        }
+        Physics2D.SyncTransforms();
+    }
+
+    // 剣の当たり判定（刀身と柄）が、剣の位置から左右へどこまで広がっているか
+    static (float left, float right) HorizontalReach(SwordBattle sword)
+    {
+        float x = sword.transform.position.x, left = 0f, right = 0f;
+        foreach (var col in sword.GetComponentsInChildren<Collider2D>())
+        {
+            if (!col.enabled || col.isTrigger) continue;
+            left = Mathf.Max(left, x - col.bounds.min.x);
+            right = Mathf.Max(right, col.bounds.max.x - x);
+        }
+        return (left, right);
+    }
+
     // 同じ陣営の、場に出ている剣。陣営があるのは1vs3だけなので、個人戦では常に空。
-    // 大回転斬が味方をすり抜けるために使う（SwordBattle.SetTeammateCollision）
+    // 大回転斬（SwordBattle.IgnoreTeammateCollisions）とオレ達アタックの分身（SwordBattle.FireCloneFromMaster）が、
+    // 味方をすり抜けるために使う
     public IEnumerable<SwordBattle> TeammateSwordsOf(string playerId)
     {
         if (!soloModeActive || config == null || playerId == null) yield break;
@@ -2722,6 +2803,7 @@ public class MultiplayerManager : MonoBehaviour
         if (suppressRange != null) { Destroy(suppressRange.gameObject); suppressRange = null; }
         // 1vs3 専用HUDを片付け、隠していた元のHPバーと必殺技ボタンの位置を必ず戻す
         if (soloHudRoot != null) { soloHudRoot.SetActive(false); Destroy(soloHudRoot); soloHudRoot = null; }
+        soloTrioPanels.Clear();
         RestoreUltimateButton();
         foreach (var bar in hiddenSceneBars) if (bar != null) bar.SetActive(true);
         hiddenSceneBars.Clear(); soloHudStates.Clear(); bossSpFill = null; hudFont = null;
