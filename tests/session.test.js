@@ -22,16 +22,17 @@ function network() {
   return { link, flush() { let n = 0; while (queue.length) { if (++n > 10000) throw Error('message loop'); queue.shift()(); } } };
 }
 
-function setup(hostOptions = {}, guestCount = 3) {
+// swordFor(i)：i 番目（0 がホスト）の剣。省略すると全員同じ剣
+function setup(hostOptions = {}, guestCount = 3, swordFor = () => sword) {
   const net = network();
   let now = 0;
   const commands = [[], [], [], []];
-  const host = new RoomSession({ isHost: true, roomEpoch: 'epoch', sword, now: () => now,
+  const host = new RoomSession({ isHost: true, roomEpoch: 'epoch', sword: swordFor(0), now: () => now,
     onUnity: c => commands[0].push(c), ...hostOptions });
   const guests = [];
   const links = [];
   for (let i = 1; i <= guestCount; i++) {
-    const guest = new RoomSession({ sword, now: () => now, onUnity: c => commands[i].push(c) });
+    const guest = new RoomSession({ sword: swordFor(i), now: () => now, onUnity: c => commands[i].push(c) });
     const [a, b] = net.link(`peer-${i}`);
     host.attach(a); guest.attach(b);
     guests.push(guest); links.push([a, b]);
@@ -781,6 +782,77 @@ test('PREPARE carries no sword images; guests fill them in from the roster they 
     const config = s.commands[i + 1].find(c => c.method === 'InitializeMultiplayer').data;
     assert.ok(config.players.every(p => p.swordData.imageStr === sword.imageStr));
   });
+});
+
+// ===== 名簿(ROSTER)は、その相手にまだ配っていない剣画像だけを載せる =====
+// 以前は入室・剣の変更のたびに全員分の画像を全員へ配り直し、細い回線では名簿1通が数MBになって入室が時間切れになっていた
+
+const swordOf = (name, image) => ({ name, hp: 100, attack: 50, weight: 50, imageStr: btoa(image) });
+// 名簿のうち、画像が載っている人
+const imagesIn = roster => roster.room.players.filter(p => p.swordData.imageStr).map(p => p.playerId).sort();
+const rostersSince = (hostEnd, from) => hostEnd.sent.slice(from).filter(m => m.type === 'ROSTER');
+const imageOf = (session, playerId) => session.room.players.find(p => p.playerId === playerId).swordData;
+
+test('a newcomer gets the other sword images once, and the others get only the newcomer\'s', () => {
+  const s = setup({}, 2, i => swordOf(`剣${i}`, `image-${i}`));
+  const marks = s.links.map(([hostEnd]) => hostEnd.sent.length);
+  const newcomerCommands = [];
+  const newcomer = new RoomSession({ sword: swordOf('新入り', 'image-new'), now: () => s.host.now(), onUnity: c => newcomerCommands.push(c) });
+  const [a, b] = s.net.link('peer-new'); s.host.attach(a); newcomer.attach(b); s.net.flush();
+
+  s.links.forEach(([hostEnd], i) => assert.deepEqual(rostersSince(hostEnd, marks[i]).map(imagesIn), [['p3']],
+    'The players already in the room receive only the newcomer\'s images.'));
+  assert.deepEqual(rostersSince(a, 0).map(imagesIn), [['p0', 'p1', 'p2']], 'The newcomer is not sent its own images.');
+
+  const expected = { p0: btoa('image-0'), p1: btoa('image-1'), p2: btoa('image-2'), p3: btoa('image-new') };
+  for (const session of [...s.guests, newcomer])
+    for (const p of session.room.players) {
+      assert.equal(p.swordData.imageStr, expected[p.playerId]);
+      assert.equal(p.swordData.swords[0].imageStr, expected[p.playerId]);
+    }
+
+  // そのまま始めても、全員の Unity に全員の正しい画像が渡る
+  [s.host, ...s.guests, newcomer].forEach(p => p.setReady(true)); s.net.flush();
+  awaitReady(s);
+  s.host.prepare(); s.net.flush();
+  for (const commands of [s.commands[0], s.commands[1], s.commands[2], newcomerCommands]) {
+    const config = commands.find(c => c.method === 'InitializeMultiplayer').data;
+    assert.equal(config.players.length, 4);
+    for (const p of config.players) assert.equal(p.swordData.imageStr, expected[p.playerId]);
+  }
+});
+
+test('changing a sword re-sends only that sword, and a change that keeps the image re-sends no image', () => {
+  const s = setup({}, 2, i => swordOf(`剣${i}`, `image-${i}`));
+  let marks = s.links.map(([hostEnd]) => hostEnd.sent.length);
+  s.guests[0].updateSword(swordOf('改', 'image-1b')); s.net.flush();
+  assert.deepEqual(rostersSince(s.links[1][0], marks[1]).map(imagesIn), [['p1']]);
+  assert.deepEqual(rostersSince(s.links[0][0], marks[0]).map(imagesIn), [[]], 'The changer is not sent its own images back.');
+  for (const guest of s.guests) assert.equal(imageOf(guest, 'p1').imageStr, btoa('image-1b'));
+
+  // 名前だけ変えたときは、画像を配り直さない
+  marks = s.links.map(([hostEnd]) => hostEnd.sent.length);
+  s.guests[0].updateSword(swordOf('改名', 'image-1b')); s.net.flush();
+  assert.deepEqual(rostersSince(s.links[1][0], marks[1]).map(imagesIn), [[]]);
+  assert.equal(imageOf(s.guests[1], 'p1').name, '改名');
+  assert.equal(imageOf(s.guests[1], 'p1').imageStr, btoa('image-1b'));
+
+  // ホストが剣を変えたときも、ホストの画像だけ
+  marks = s.links.map(([hostEnd]) => hostEnd.sent.length);
+  s.host.updateSword(swordOf('ホスト改', 'image-0b')); s.net.flush();
+  s.links.forEach(([hostEnd], i) => assert.deepEqual(rostersSince(hostEnd, marks[i]).map(imagesIn), [['p0']]));
+  for (const guest of s.guests) assert.equal(imageOf(guest, 'p0').imageStr, btoa('image-0b'));
+});
+
+test('an NPC boss taken out and put back is sent its sword image again', () => {
+  const s = setup({ soloMode: true }, 2);
+  s.host.setNpcBoss(true); s.net.flush();
+  s.host.setNpcBoss(false); s.net.flush();
+  for (const guest of s.guests) assert.equal(guest.room.players.some(p => p.playerId === 'npc'), false);
+  const marks = s.links.map(([hostEnd]) => hostEnd.sent.length);
+  s.host.setNpcBoss(true); s.net.flush();
+  s.links.forEach(([hostEnd], i) => assert.deepEqual(rostersSince(hostEnd, marks[i]).map(imagesIn), [['npc']]));
+  for (const guest of s.guests) assert.ok(imageOf(guest, 'npc').imageStr);
 });
 
 test('a guest missing a roster image reports a load failure instead of starting without it', () => {

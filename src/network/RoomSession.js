@@ -45,6 +45,11 @@ const stripImages = sword => {
 const withoutImages = room => ({ ...room,
   players: room.players.map(p => ({ ...p, swordData: stripImages(p.swordData) })) });
 
+// 剣画像の並び（装備中の1枚と、手持ち3本の各1枚）。ROSTER で同じ画像を配り直さないために、配った画像と比べる
+const imagesOf = sword => [sword?.imageStr ?? '',
+  ...(Array.isArray(sword?.swords) ? sword.swords.map(slot => slot?.imageStr ?? '') : [])];
+const sameImages = (a, b) => !!a && !!b && a.length === b.length && a.every((image, i) => image === b[i]);
+
 // 画像を抜いた STATE が、ROSTER で受け取った画像を消してしまわないように重ねる。
 // swords[] はスロットの位置そのものが意味を持つので、添字で対応させる。
 const mergeSword = (previous, next) => {
@@ -194,7 +199,9 @@ export class RoomSession {
 
   attach(conn) {
     if (this.closed) { conn.close(); return; }
-    const link = { conn, attachedAt: this.now(), lastSeen: this.now(), playerId: null, assetAck: -1, resultAck: null, lastResult: 0 };
+    // sentImages: この相手に ROSTER で配った剣画像（playerId → imagesOf）。同じ画像は二度送らない（rosterFor）
+    const link = { conn, attachedAt: this.now(), lastSeen: this.now(), playerId: null, assetAck: -1, resultAck: null, lastResult: 0,
+      sentImages: new Map() };
     if (this.isHost && !this.host.reserve(conn.peer)) {
       const reject = () => { this.send(link, 'REJECT', { reason: '部屋が満員、または対戦中です。' }); conn.close(); };
       if (conn.open) reject(); else conn.on('open', reject);
@@ -230,10 +237,30 @@ export class RoomSession {
     this.room = { ...this.host.snapshot(), swordsLoading: this.swordsLoading(),
       startsInMs: this.autoStartAt === null ? null : Math.max(0, this.autoStartAt - this.now()),
       countdownBegun: this.begunMatchId !== null && this.begunMatchId === this.host.matchId };
+    // 部屋からいなくなった人の画像は、相手も名簿ごと手放している。同じ ID で戻ってきたら（NPC の入れ直しなど）配り直す
+    for (const link of this.links.values())
+      for (const playerId of link.sentImages.keys())
+        if (!this.room.players.some(p => p.playerId === playerId)) link.sentImages.delete(playerId);
     if (withAssets) {
-      this.broadcast('ROSTER', { room: this.room, assetVersion: this.assetVersion });
+      for (const link of this.links.values())
+        if (link.playerId) this.send(link, 'ROSTER', { room: this.rosterFor(link), assetVersion: this.assetVersion });
     } else this.broadcast('STATE', { room: withoutImages(this.room) });
     this.notify();
+  }
+
+  // ▼【修正】以前は誰かが入るたび・剣を変えるたびに、全員分の剣画像（1人あたり0.3〜1.2MB）を全員に配り直していた。
+  // 細い回線では名簿1通が数MBになり、受け取りに数十秒かかって入室が時間切れになっていた。
+  // その相手にまだ配っていない画像だけを載せ、ほかの人は画像を抜いて送る（受け取った側は手元の画像と重ねる）。
+  // 相手自身の剣は本人が持っているので送らない。通信路は順番どおり届くので、配った画像はこの名簿より先に届いている
+  rosterFor(link) {
+    return { ...this.room, players: this.room.players.map(p => {
+      const images = imagesOf(this.host.get(p.playerId)?.swordData ?? p.swordData);
+      if (p.playerId === link.playerId || sameImages(link.sentImages.get(p.playerId), images)) {
+        return { ...p, swordData: stripImages(p.swordData) };
+      }
+      link.sentImages.set(p.playerId, images);
+      return p;
+    }) };
   }
 
   receive(link, message) {
@@ -323,8 +350,11 @@ export class RoomSession {
         if (!this.localPlayerId || !m.room || m.room.players?.length > MAX_PLAYERS ||
             (this.room && m.room.revision < this.room.revision)) return;
         const previous = this.room;
+        // ROSTER は、まだ届いていない剣画像だけを載せてくる（RoomSession.rosterFor）。載っていない画像は手元のものと重ねる。
+        // 自分の剣の画像はホストから送られてこないので、自分が持っている剣（最後に送ったもの）と重ねる
         this.room = { ...m.room, players: m.room.players.map(p => ({ ...p,
-          swordData: mergeSword(previous?.players.find(old => old.playerId === p.playerId)?.swordData, p.swordData) })) };
+          swordData: mergeSword(p.playerId === this.localPlayerId ? this.sword
+            : previous?.players.find(old => old.playerId === p.playerId)?.swordData, p.swordData) })) };
         if (m.type === 'ROSTER') {
           this.room.players.forEach(p => validateSword(p.swordData));
           this.send(link, 'ROSTER_ACK', { assetVersion: m.assetVersion });
