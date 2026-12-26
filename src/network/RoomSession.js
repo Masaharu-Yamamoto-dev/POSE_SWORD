@@ -49,10 +49,13 @@ const withoutImages = room => ({ ...room,
 const imagesOf = sword => [sword?.imageStr ?? '',
   ...(Array.isArray(sword?.swords) ? sword.swords.map(slot => slot?.imageStr ?? '') : [])];
 
+const sameImages = (a, b) => !!a && !!b && a.length === b.length && a.every((image, i) => image === b[i]);
+
 // 送る剣データから、相手がもう持っている画像を抜く。known は相手が持っている画像の並び（imagesOf の形、何も無ければ null）。
 // ▼【修正】装備中の1枚（imageStr）は、手持ちのうち装備中の1本（swords[equippedIndex]）と同じ画像なので、
-// 以前は同じ画像を1人あたり2枚ずつ送っていた。同じなら手持ちの側を省き、受け取った側で写す（fillEquippedSlot）
-const imagesToSend = (sword, known = null) => {
+// 以前は同じ画像を1人あたり2枚ずつ送っていた。同じなら手持ちの側を省き、受け取った側で写す（fillEquippedSlot）。
+// mainOnly：入室のときは装備中の1本だけを送り、ほかの手持ちの剣の画像は後回しにする（ロビーには装備中の剣と本数しか出ない）
+const imagesToSend = (sword, known = null, mainOnly = false) => {
   const images = imagesOf(sword);
   const equipped = sword.equippedIndex ?? 0;
   const out = stripImages(sword);
@@ -61,6 +64,7 @@ const imagesToSend = (sword, known = null) => {
   if (Array.isArray(sword.swords)) {
     out.swords = out.swords.map((slot, i) => {
       const image = images[i + 1];
+      if (mainOnly && i !== equipped) return slot; // 後回し（試合の前に送る）
       if (i === equipped && sendMain && image === images[0]) return slot; // 装備中の1枚から写してもらう
       // 装備中の1枚を送るのに装備中の1本の画像がそれと違うときは、写し間違えないよう一緒に送る
       const needed = !known || known[i + 1] !== image || (i === equipped && sendMain);
@@ -69,6 +73,12 @@ const imagesToSend = (sword, known = null) => {
   }
   return out;
 };
+// imagesToSend で送ったあとに、相手が持っている画像の並び（後回しにした剣は、前から持っているもののまま）
+const imagesAfterSend = (sword, known = null, mainOnly = false) => imagesOf(sword).map((image, i) =>
+  (mainOnly && i > 0 && i - 1 !== (sword.equippedIndex ?? 0) ? known?.[i] ?? '' : image));
+
+// 手持ちの剣のうち、画像がまだ届いていないもの（入室のときに後回しにした剣）があるか
+const missingSlotImages = sword => Array.isArray(sword?.swords) && sword.swords.some(slot => slot && !slot.isEmpty && !slot.imageStr);
 
 // 受け取った剣データで、装備中の1本の画像が省かれていたら、装備中の1枚から写す（imagesToSend の逆）。
 // 装備中の1枚が載っていない（画像を抜いた）データでは、手元の画像のままにする
@@ -144,6 +154,8 @@ export class RoomSession {
     this.begunMatchId = null;
     // ゲスト：準備完了を押したがホストの返事がまだの間の、押した結果 { ready, readyVersion, until }
     this.pendingReady = null;
+    // ゲスト：ホストが持っている自分の剣の画像（imagesOf の形）。持っていない画像だけを送る（sendSword）
+    this.hostHas = null;
   }
 
   // 全員の武器データ(画像込み)がReact側に届いたという事実(assetAck)だけでは、
@@ -158,8 +170,21 @@ export class RoomSession {
   assetsDelivered() {
     return !this.closed && [...this.links.values()].every(l => l.playerId && l.assetAck === this.assetVersion);
   }
+  // ▼【新規追加】入室は装備中の1本の画像だけで済ませ、ほかの手持ちの剣の画像は後から受け渡す（imagesToSend の mainOnly）。
+  // 試合ではすべての剣を使う（残機の持ち替え・分身の見た目）ので、全員の剣がそろって全員に配り終えるまでは開始しない
+  assetsReady() {
+    return this.assetsDelivered() && !this.joining() && !this.imagesPending() &&
+      this.host.players.every(p => !missingSlotImages(p.swordData));
+  }
+  // ホスト：入室の途中の人（剣画像入りの ROSTER をまだ受け取り終えていない人）がいるか
+  joining() { return this.host.players.some(p => p.arrived === false); }
+  // ホスト：まだ誰かに配っていない剣画像があるか（入室の途中の人がいる間に後回しにした分も含む）
+  imagesPending() {
+    return [...this.links.values()].some(link => link.playerId && this.host.players.some(p =>
+      p.playerId !== link.playerId && !sameImages(link.sentImages.get(p.playerId), imagesOf(p.swordData))));
+  }
   assetsBaseReady() {
-    return !!this.host?.canStart() && this.assetsDelivered();
+    return !!this.host?.canStart() && this.assetsReady();
   }
 
   view() {
@@ -247,7 +272,11 @@ export class RoomSession {
     conn.on('close', () => this.disconnected(link));
     conn.on('error', () => { this.disconnected(link); conn.close(); });
     if (!this.isHost) {
-      const join = () => this.send(link, 'JOIN', { swordData: imagesToSend(this.sword) });
+      // 入室は装備中の1本の画像だけで申し込む。ほかの手持ちの剣は、ロビーに入れてから送る（sendSword）
+      const join = () => {
+        this.send(link, 'JOIN', { swordData: imagesToSend(this.sword, null, true) });
+        this.hostHas = imagesAfterSend(this.sword, null, true);
+      };
       if (conn.open) join(); else conn.on('open', join);
     }
   }
@@ -259,6 +288,8 @@ export class RoomSession {
   }
 
   publish(withAssets = false) {
+    // 入室の途中の人がいる間に後回しにした剣画像は、入室が済んだ（または途中で抜けた）ところで配る
+    if (!withAssets && this.isHost && !this.joining() && this.imagesPending()) withAssets = true;
     if (withAssets) {
       this.assetVersion++;
       this.readyAt = null; // 配り直したので、届き直してから猶予を数え直す
@@ -281,13 +312,17 @@ export class RoomSession {
   // 細い回線では名簿1通が数MBになり、受け取りに数十秒かかって入室が時間切れになっていた。
   // その相手にまだ配っていない画像だけを載せ、ほかの人は画像を抜いて送る（受け取った側は手元の画像と重ねる）。
   // 相手自身の剣は本人が持っているので送らない。通信路は順番どおり届くので、配った画像はこの名簿より先に届いている。
-  // 比べるのは1枚ずつなので、手持ちの中で装備を替えただけなら、画像は1枚も送り直さない
+  // 比べるのは1枚ずつなので、手持ちの中で装備を替えたときは、新しく装備した1枚だけを送る。
+  // 入室の途中の人がいる間は、装備中の剣の画像だけを配る。その人のロビーが早く出るよう、回線を入室のやり取りに空けておく
   rosterFor(link) {
+    const mainOnly = this.joining();
     return { ...this.room, players: this.room.players.map(p => {
       if (p.playerId === link.playerId) return { ...p, swordData: stripImages(p.swordData) };
-      const swordData = imagesToSend(p.swordData, link.sentImages.get(p.playerId));
-      link.sentImages.set(p.playerId, imagesOf(p.swordData));
-      return { ...p, swordData };
+      // 比べるのはホストが持っている剣そのもの。名簿は写し（文字列も別物）なので、名簿どうしで比べると毎回中身を読み比べることになる
+      const sword = this.host.get(p.playerId)?.swordData ?? p.swordData;
+      const known = link.sentImages.get(p.playerId);
+      link.sentImages.set(p.playerId, imagesAfterSend(sword, known, mainOnly));
+      return { ...p, swordData: imagesToSend(sword, known, mainOnly) };
     }) };
   }
 
@@ -330,7 +365,9 @@ export class RoomSession {
       case 'READY':
         if (m.readyVersion === this.room.readyVersion && this.host.setReady(link.playerId, m.ready)) this.publish(); break;
       case 'SWORD':
-        this.host.updateSword(link.playerId, fillEquippedSlot(m.swordData, m.swordData));
+        // ゲストはホストがまだ持っていない画像だけを送ってくる（sendSword）。持っている画像と重ねてから受け付ける
+        this.host.updateSword(link.playerId,
+          fillEquippedSlot(mergeSword(this.host.get(link.playerId)?.swordData, m.swordData), m.swordData));
         this.publish(true); break;
       case 'INITIALIZED': this.loaded(link.playerId, m.matchId); break;
       case 'INTRO_DONE': this.markIntroDone(link.playerId, m.matchId); break;
@@ -386,6 +423,8 @@ export class RoomSession {
         if (m.type === 'ROSTER') {
           this.room.players.forEach(p => validateSword(p.swordData));
           this.send(link, 'ROSTER_ACK', { assetVersion: m.assetVersion });
+          // ロビーに入れたので、入室のときに後回しにした手持ちの剣の画像を送る（2回目からは送るものが無ければ何もしない）
+          this.sendSword(false);
         }
         this.settlePendingReady();
         break;
@@ -434,6 +473,8 @@ export class RoomSession {
         if (!known) throw new Error('missing player');
         const swordData = mergeSword(known.swordData, p.swordData);
         validateSword(swordData);
+        // 後回しにした手持ちの剣が届いていなければ、欠けたまま始めない（ホストはそろうまで開始しないので、本来は起きない）
+        if (missingSlotImages(swordData)) throw new Error('missing sword image');
         return { ...p, swordData };
       }) };
     } catch { return null; }
@@ -480,7 +521,17 @@ export class RoomSession {
     if (this.closed) return;
     this.sword = validateSword(sword);
     if (this.isHost) { this.host.updateSword('p0', this.sword); this.publish(true); }
-    else this.sendToHost('SWORD', { swordData: imagesToSend(this.sword) });
+    else this.sendSword(true);
+  }
+  // ゲスト：自分の剣をホストへ送る。
+  // changed=false：入室のときに後回しにした手持ちの剣の画像だけを送る（ホストが持っていない分。無ければ送らない）。
+  // changed=true：自分で剣を変えたとき。画像は全部送る（変更がちょうど開始と重なって断られても、次に変えたときに必ずそろうように）。
+  // ほかの人へは、ホストがその相手にまだ配っていない画像だけを配る（rosterFor）
+  sendSword(changed) {
+    if (this.isHost || !this.hostHas) return;
+    if (!changed && sameImages(imagesOf(this.sword), this.hostHas)) return;
+    this.sendToHost('SWORD', { swordData: imagesToSend(this.sword, changed ? null : this.hostHas) });
+    this.hostHas = imagesOf(this.sword);
   }
   sendToHost(type, data) { const link = this.links.values().next().value; if (link) this.send(link, type, data); }
 
@@ -689,7 +740,7 @@ export class RoomSession {
     if (this.closed) return;
     const now = this.now();
     if (this.isHost) {
-      if (this.assetsDelivered()) this.readyAt ??= now; else this.readyAt = null;
+      if (this.assetsReady()) this.readyAt ??= now; else this.readyAt = null;
       // 手動の部屋はpublish()が呼ばれた瞬間にしかReact側のviewを更新しないため、これが
       // ないとASSETS_READY_DELAY経過後もStartボタンが押せないままになってしまう。
       // 剣の受け渡し待ちが始まった・終わったときは、ゲストにも知らせる

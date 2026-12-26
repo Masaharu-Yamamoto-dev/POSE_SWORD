@@ -159,12 +159,13 @@ test('a loading disconnect aborts the start; a playing disconnect is a forfeit',
   assert.equal(playing.snapshot().phase, 'PLAYING');
 });
 
-test('changing weapons clears readiness and rejects invalid stats', () => {
+test('changing weapons keeps readiness and rejects invalid stats', () => {
   const room = fullRoom();
+  // 剣が変わっても準備完了は外さない。準備完了のあいだはロビーの画面が剣を変えさせず、
+  // 変わった剣が全員に届くまでの開始待ちは RoomSession が受け持つ
   room.updateSword('p1', { ...sword, name: '新しい剣' });
-  assert.equal(room.canStart(), false);
-  // ホストは準備完了を押さない（対戦開始が準備完了を兼ねる）ので、持ち替えても開始できるまま
-  room.setReady('p1', true);
+  assert.equal(room.snapshot().players.find(p => p.playerId === 'p1').ready, true);
+  assert.equal(room.canStart(), true);
   room.updateSword('p0', { ...sword, name: '新しい剣' });
   assert.equal(room.canStart(), true);
   // 送られてくる値は柄補正込みの最終値なので、上限は剣本体の最大値そのものではなく

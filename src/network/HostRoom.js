@@ -5,9 +5,11 @@
 // 10: ROSTER はその相手にまだ配っていない剣画像だけを載せ、相手自身の剣の画像は送らない。
 //     装備中の1本の画像（swords[equippedIndex]）は、装備中の1枚（imageStr）と同じなら省く（JOIN・SWORD・ROSTER）。
 //     Unity の MultiplayerManager.WireProtocolVersion は SYNC の見積もり用で、SYNC は変えていないので 9 のまま
+// 11: 入室（JOIN）は装備中の1本の画像だけ。ほかの手持ちの剣の画像は、ロビーに入ってから SWORD で送る
+//     （ホストは持っている画像と重ねて受け付ける）。全員の剣がそろって配り終えるまで開始しない
 import { BOSS_NPC_SWORD, NPC_PLAYER_ID } from './bossNpcSword.js';
 
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 export const MAX_IMAGE_LENGTH = 4 * 1024 * 1024;
 // 剣本体のステータス上限(image-process/stats.pyでの生成上限: hp 100〜1000 / attack・weight 1〜100)に、
 // 柄(SwordListScreenのHILT_DATABASE)が乗せうる最大の補正値を足した、正規のプレイで届きうる本当の上限。
@@ -325,7 +327,9 @@ export class HostRoom {
     const player = this.get(playerId);
     if (!player || !(this.phase === 'LOBBY' || (this.phase === 'RESULT' && player.inLobby))) throw new Error('武器を変更できません。');
     player.swordData = validateSword(sword);
-    player.ready = false;
+    // ▼【変更】以前は剣が変わると本人の準備完了を外していたが、ロビーの画面が準備完了のあいだは剣を変えさせないので、
+    // 実際には働いていなかった。入室のあとに後回しにした手持ちの剣を送る（RoomSession.sendSword）と、押したばかりの
+    // 準備完了が勝手に外れてしまうため外す。開始は、変わった剣が全員に届くまで RoomSession.assetsReady が待たせる
     this.revision++;
   }
 
