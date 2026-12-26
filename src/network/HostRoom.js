@@ -2,9 +2,12 @@
 // 7: 1vs3 の NPC ボス。名簿に接続を持たないプレイヤー（npc: true）が入る
 // 8: SYNC の中身を項目名のない整数の並び（s）にした。Unity の MultiplayerManager.WireProtocolVersion も合わせる
 // 9: 開始の演出を見終えた知らせ（INTRO_DONE）。ホストは全員から届いてからカウントダウンを始める
+// 10: ROSTER はその相手にまだ配っていない剣画像だけを載せ、相手自身の剣の画像は送らない。
+//     装備中の1本の画像（swords[equippedIndex]）は、装備中の1枚（imageStr）と同じなら省く（JOIN・SWORD・ROSTER）。
+//     Unity の MultiplayerManager.WireProtocolVersion は SYNC の見積もり用で、SYNC は変えていないので 9 のまま
 import { BOSS_NPC_SWORD, NPC_PLAYER_ID } from './bossNpcSword.js';
 
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 export const MAX_IMAGE_LENGTH = 4 * 1024 * 1024;
 // 剣本体のステータス上限(image-process/stats.pyでの生成上限: hp 100〜1000 / attack・weight 1〜100)に、
 // 柄(SwordListScreenのHILT_DATABASE)が乗せうる最大の補正値を足した、正規のプレイで届きうる本当の上限。

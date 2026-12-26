@@ -844,6 +844,49 @@ test('changing a sword re-sends only that sword, and a change that keeps the ima
   for (const guest of s.guests) assert.equal(imageOf(guest, 'p0').imageStr, btoa('image-0b'));
 });
 
+// 手持ち3本の剣。装備中の1枚（imageStr）は、App.jsx と同じく装備中の1本と同じ画像にする
+const armory = (name, images, equippedIndex, main = images[equippedIndex]) => ({ name, hp: 100, attack: 50, weight: 50,
+  imageStr: btoa(main), equippedIndex,
+  swords: images.map((image, i) => ({ name: `${name}${i}`, hp: 100, attack: 50, weight: 50, imageStr: btoa(image), hiltType: '0', isEmpty: false })) });
+const slotImages = swordData => swordData.swords.map(slot => slot.imageStr);
+const timesIn = (message, image) => JSON.stringify(message).split(btoa(image)).length - 1;
+
+test('the equipped sword\'s image travels once and is filled in on the other side', () => {
+  const s = setup({}, 1, i => armory(`剣${i}`, [`a${i}`, `b${i}`, `c${i}`], 1));
+  const join = s.links[0][1].sent.find(m => m.type === 'JOIN');
+  assert.equal(timesIn(join, 'b1'), 1, 'The JOIN carries the equipped image once.');
+  assert.equal(join.swordData.swords[1].imageStr, undefined);
+  assert.deepEqual(slotImages(s.host.host.get('p1').swordData), ['a1', 'b1', 'c1'].map(x => btoa(x)), 'The host fills the slot back in.');
+
+  const roster = s.links[0][0].sent.find(m => m.type === 'ROSTER');
+  assert.equal(timesIn(roster, 'b0'), 1, 'The ROSTER carries the host\'s equipped image once.');
+  const host = imageOf(s.guests[0], 'p0');
+  assert.equal(host.imageStr, btoa('b0'));
+  assert.deepEqual(slotImages(host), ['a0', 'b0', 'c0'].map(x => btoa(x)), 'The guest fills the slot back in.');
+});
+
+test('equipping another of one\'s own swords sends only the newly equipped image', () => {
+  const s = setup({}, 2, i => armory(`剣${i}`, [`a${i}`, `b${i}`, `c${i}`], 1));
+  const marks = s.links.map(([hostEnd]) => hostEnd.sent.length);
+  s.guests[0].updateSword(armory('剣1', ['a1', 'b1', 'c1'], 2)); s.net.flush();
+  const [roster] = rostersSince(s.links[1][0], marks[1]);
+  const p1 = roster.room.players.find(p => p.playerId === 'p1').swordData;
+  assert.equal(p1.imageStr, btoa('c1'));
+  assert.deepEqual(slotImages(p1), [undefined, undefined, undefined], 'The swords the other side already has are not sent again.');
+  const seen = imageOf(s.guests[1], 'p1');
+  assert.equal(seen.equippedIndex, 2);
+  assert.equal(seen.imageStr, btoa('c1'));
+  assert.deepEqual(slotImages(seen), ['a1', 'b1', 'c1'].map(x => btoa(x)));
+});
+
+test('an equipped image that differs from the equipped sword is sent alongside it', () => {
+  const s = setup({}, 1, i => armory(`剣${i}`, [`a${i}`, `b${i}`, `c${i}`], 0, `main${i}`));
+  assert.deepEqual(slotImages(s.host.host.get('p1').swordData), ['a1', 'b1', 'c1'].map(x => btoa(x)));
+  const host = imageOf(s.guests[0], 'p0');
+  assert.equal(host.imageStr, btoa('main0'));
+  assert.deepEqual(slotImages(host), ['a0', 'b0', 'c0'].map(x => btoa(x)));
+});
+
 test('an NPC boss taken out and put back is sent its sword image again', () => {
   const s = setup({ soloMode: true }, 2);
   s.host.setNpcBoss(true); s.net.flush();

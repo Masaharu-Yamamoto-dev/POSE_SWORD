@@ -45,10 +45,39 @@ const stripImages = sword => {
 const withoutImages = room => ({ ...room,
   players: room.players.map(p => ({ ...p, swordData: stripImages(p.swordData) })) });
 
-// 剣画像の並び（装備中の1枚と、手持ち3本の各1枚）。ROSTER で同じ画像を配り直さないために、配った画像と比べる
+// 剣画像の並び（[装備中の1枚, 手持ちの1本目, 2本目, 3本目]）。ROSTER で同じ画像を配り直さないために、配った画像と比べる
 const imagesOf = sword => [sword?.imageStr ?? '',
   ...(Array.isArray(sword?.swords) ? sword.swords.map(slot => slot?.imageStr ?? '') : [])];
-const sameImages = (a, b) => !!a && !!b && a.length === b.length && a.every((image, i) => image === b[i]);
+
+// 送る剣データから、相手がもう持っている画像を抜く。known は相手が持っている画像の並び（imagesOf の形、何も無ければ null）。
+// ▼【修正】装備中の1枚（imageStr）は、手持ちのうち装備中の1本（swords[equippedIndex]）と同じ画像なので、
+// 以前は同じ画像を1人あたり2枚ずつ送っていた。同じなら手持ちの側を省き、受け取った側で写す（fillEquippedSlot）
+const imagesToSend = (sword, known = null) => {
+  const images = imagesOf(sword);
+  const equipped = sword.equippedIndex ?? 0;
+  const out = stripImages(sword);
+  const sendMain = !known || known[0] !== images[0];
+  if (sendMain) out.imageStr = images[0];
+  if (Array.isArray(sword.swords)) {
+    out.swords = out.swords.map((slot, i) => {
+      const image = images[i + 1];
+      if (i === equipped && sendMain && image === images[0]) return slot; // 装備中の1枚から写してもらう
+      // 装備中の1枚を送るのに装備中の1本の画像がそれと違うときは、写し間違えないよう一緒に送る
+      const needed = !known || known[i + 1] !== image || (i === equipped && sendMain);
+      return needed ? { ...slot, imageStr: image } : slot;
+    });
+  }
+  return out;
+};
+
+// 受け取った剣データで、装備中の1本の画像が省かれていたら、装備中の1枚から写す（imagesToSend の逆）。
+// 装備中の1枚が載っていない（画像を抜いた）データでは、手元の画像のままにする
+const fillEquippedSlot = (sword, incoming) => {
+  const equipped = sword?.equippedIndex ?? 0;
+  const slot = Array.isArray(sword?.swords) ? sword.swords[equipped] : null;
+  if (!incoming?.imageStr || !slot || slot.isEmpty || incoming.swords?.[equipped]?.imageStr !== undefined) return sword;
+  return { ...sword, swords: sword.swords.map((s, i) => (i === equipped ? { ...s, imageStr: incoming.imageStr } : s)) };
+};
 
 // 画像を抜いた STATE が、ROSTER で受け取った画像を消してしまわないように重ねる。
 // swords[] はスロットの位置そのものが意味を持つので、添字で対応させる。
@@ -218,7 +247,7 @@ export class RoomSession {
     conn.on('close', () => this.disconnected(link));
     conn.on('error', () => { this.disconnected(link); conn.close(); });
     if (!this.isHost) {
-      const join = () => this.send(link, 'JOIN', { swordData: this.sword });
+      const join = () => this.send(link, 'JOIN', { swordData: imagesToSend(this.sword) });
       if (conn.open) join(); else conn.on('open', join);
     }
   }
@@ -251,15 +280,14 @@ export class RoomSession {
   // ▼【修正】以前は誰かが入るたび・剣を変えるたびに、全員分の剣画像（1人あたり0.3〜1.2MB）を全員に配り直していた。
   // 細い回線では名簿1通が数MBになり、受け取りに数十秒かかって入室が時間切れになっていた。
   // その相手にまだ配っていない画像だけを載せ、ほかの人は画像を抜いて送る（受け取った側は手元の画像と重ねる）。
-  // 相手自身の剣は本人が持っているので送らない。通信路は順番どおり届くので、配った画像はこの名簿より先に届いている
+  // 相手自身の剣は本人が持っているので送らない。通信路は順番どおり届くので、配った画像はこの名簿より先に届いている。
+  // 比べるのは1枚ずつなので、手持ちの中で装備を替えただけなら、画像は1枚も送り直さない
   rosterFor(link) {
     return { ...this.room, players: this.room.players.map(p => {
-      const images = imagesOf(this.host.get(p.playerId)?.swordData ?? p.swordData);
-      if (p.playerId === link.playerId || sameImages(link.sentImages.get(p.playerId), images)) {
-        return { ...p, swordData: stripImages(p.swordData) };
-      }
-      link.sentImages.set(p.playerId, images);
-      return p;
+      if (p.playerId === link.playerId) return { ...p, swordData: stripImages(p.swordData) };
+      const swordData = imagesToSend(p.swordData, link.sentImages.get(p.playerId));
+      link.sentImages.set(p.playerId, imagesOf(p.swordData));
+      return { ...p, swordData };
     }) };
   }
 
@@ -287,7 +315,7 @@ export class RoomSession {
   receiveAsHost(link, m) {
     if (m.type === 'JOIN') {
       if (link.playerId) return;
-      link.playerId = this.host.join(link.conn.peer, m.swordData);
+      link.playerId = this.host.join(link.conn.peer, fillEquippedSlot(m.swordData, m.swordData));
       this.send(link, 'ACCEPT', { playerId: link.playerId });
       this.publish(true); return;
     }
@@ -302,7 +330,7 @@ export class RoomSession {
       case 'READY':
         if (m.readyVersion === this.room.readyVersion && this.host.setReady(link.playerId, m.ready)) this.publish(); break;
       case 'SWORD':
-        this.host.updateSword(link.playerId, m.swordData);
+        this.host.updateSword(link.playerId, fillEquippedSlot(m.swordData, m.swordData));
         this.publish(true); break;
       case 'INITIALIZED': this.loaded(link.playerId, m.matchId); break;
       case 'INTRO_DONE': this.markIntroDone(link.playerId, m.matchId); break;
@@ -353,8 +381,8 @@ export class RoomSession {
         // ROSTER は、まだ届いていない剣画像だけを載せてくる（RoomSession.rosterFor）。載っていない画像は手元のものと重ねる。
         // 自分の剣の画像はホストから送られてこないので、自分が持っている剣（最後に送ったもの）と重ねる
         this.room = { ...m.room, players: m.room.players.map(p => ({ ...p,
-          swordData: mergeSword(p.playerId === this.localPlayerId ? this.sword
-            : previous?.players.find(old => old.playerId === p.playerId)?.swordData, p.swordData) })) };
+          swordData: fillEquippedSlot(mergeSword(p.playerId === this.localPlayerId ? this.sword
+            : previous?.players.find(old => old.playerId === p.playerId)?.swordData, p.swordData), p.swordData) })) };
         if (m.type === 'ROSTER') {
           this.room.players.forEach(p => validateSword(p.swordData));
           this.send(link, 'ROSTER_ACK', { assetVersion: m.assetVersion });
@@ -452,7 +480,7 @@ export class RoomSession {
     if (this.closed) return;
     this.sword = validateSword(sword);
     if (this.isHost) { this.host.updateSword('p0', this.sword); this.publish(true); }
-    else this.sendToHost('SWORD', { swordData: this.sword });
+    else this.sendToHost('SWORD', { swordData: imagesToSend(this.sword) });
   }
   sendToHost(type, data) { const link = this.links.values().next().value; if (link) this.send(link, type, data); }
 
